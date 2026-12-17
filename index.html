@@ -93,9 +93,9 @@ $("q").oninput=$("fOri").onchange=$("fRoa").onchange=render;
 $("bCard").onclick=()=>{view="card";$("bCard").classList.add("active");$("bTbl").classList.remove("active");render()};
 $("bTbl").onclick=()=>{view="tbl";$("bTbl").classList.add("active");$("bCard").classList.remove("active");render()};
 $("stats").textContent="데이터를 불러오는 중...";
-fetch("data.json?t="+Date.now()).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(raw=>{
+const fmtKST=v=>{if(!v)return "";const dt=new Date(v);if(isNaN(dt.getTime()))return "";const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(dt),m=Object.fromEntries(p.map(x=>[x.type,x.value]));return `${m.year}.${m.month}.${m.day} ${m.hour==="24"?"00":m.hour}:${m.minute}`};fetch("data.json?t="+Date.now()).then(async r=>{if(!r.ok)throw new Error(r.status);return{d:await r.json(),lm:r.headers.get("Last-Modified")}}).then(({d,lm})=>{const raw=Array.isArray(d)?d:(Array.isArray(d?.notes)?d.notes:[]),upd=fmtKST((!Array.isArray(d)&&d?.updated_at)||lm);
 D=raw.map((x,i)=>({i,n:x.n||"",d:x.d||"",r:x.r||"",rg:(x.r||"").replace(/\s/g,"")==="유정1995"?"유정 1995":(x.r||""),o:x.o||"",p:x.p||"",b:x.b||"",f:Array.isArray(x.f)?x.f:(x.f?String(x.f).split(",").map(s=>s.trim()).filter(Boolean):[]),m:x.m||"",fav:Boolean(x.fav||x["인생커피"])}));
-const sub=document.querySelector("header .sub");if(sub)sub.textContent=`Notion 시음 기록 아카이브 (총 ${D.length}건)`;
+const sub=document.querySelector("header .sub");if(sub)sub.textContent=`Notion 시음 기록 아카이브 (총 ${D.length}건)`+(upd?` · 최근 업데이트: ${upd}`:"");
 fill("fOri",D.map(x=>x.o));fill("fRoa",D.map(x=>x.rg));
 render();
 }).catch(()=>{loadErr=true;render()});
