@@ -53,7 +53,6 @@ header{
   color:var(--accent);
 }
 h1{
-  font-family:'AppleMyungjo','Nanum Myeongjo','Noto Serif KR',Georgia,serif;
   font-size:1.45rem;
   font-weight:700;
   letter-spacing:-.02em;
@@ -128,7 +127,6 @@ main{padding:24px 0 40px}
 }
 .kpi .label{font-size:.73rem;color:var(--muted);font-weight:500}
 .kpi .val{
-  font-family:'AppleMyungjo','Nanum Myeongjo','Noto Serif KR',Georgia,serif;
   font-size:1.35rem;
   font-weight:700;
   color:var(--ink);
@@ -286,7 +284,6 @@ select{cursor:pointer}
 }
 .date{font-size:.73rem;color:var(--muted);font-variant-numeric:tabular-nums}
 .name{
-  font-family:'AppleMyungjo','Nanum Myeongjo','Noto Serif KR',Georgia,serif;
   font-size:1.08rem;
   font-weight:700;
   letter-spacing:-.015em;
@@ -406,7 +403,6 @@ tbody tr:last-child td{border-bottom:none}
 }
 .modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .box h2{
-  font-family:'AppleMyungjo','Nanum Myeongjo','Noto Serif KR',Georgia,serif;
   font-size:1.3rem;
   font-weight:700;
   line-height:1.35;
