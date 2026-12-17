@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>커피 테스팅 노트</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,'Noto Sans KR',sans-serif;background:#FAF7F2;color:#2C1D14;line-height:1.5}
+header{background:#fff;border-bottom:1px solid #E6DDD0;padding:16px 20px;position:sticky;top:0;z-index:10}
+.wrap{max-width:1080px;margin:0 auto}
+header .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:1.15rem;font-weight:700}
+.sub{font-size:.78rem;color:#7D6A5B}
+main{padding:20px}
+.controls{background:#fff;border:1px solid #E6DDD0;border-radius:14px;padding:12px;display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+input,select,button{font:inherit;font-size:.85rem;border:1px solid #E6DDD0;border-radius:10px;padding:8px 12px;background:#FAF7F2;color:#2C1D14}
+input{flex:1;min-width:180px}
+button{cursor:pointer;background:#fff}
+button.active{background:#2C1D14;color:#fff;border-color:#2C1D14}
+.stats{font-size:.82rem;color:#6E5A4B;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.card{background:#fff;border:1px solid #E6DDD0;border-radius:16px;padding:16px;cursor:pointer;transition:.15s;display:flex;flex-direction:column;gap:8px}
+.card:hover{transform:translateY(-2px);box-shadow:0 8px 20px -10px rgba(44,29,20,.15)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.badge{font-size:.72rem;padding:2px 8px;border-radius:99px;background:#EFE6DA;color:#2C1D14;font-weight:600}
+.badge.b{background:#FFF3E6;color:#B06A32}
+.date{font-size:.72rem;color:#8C7A6B}
+.name{font-size:.98rem;font-weight:700}
+.roaster{font-size:.8rem;color:#6E5A4B}
+.tags{display:flex;flex-wrap:wrap;gap:5px}
+.tag{font-size:.72rem;padding:2px 8px;border-radius:99px;background:#F6EFE6;color:#4A3224;border:1px solid #E6DDD0}
+.memo{font-size:.78rem;color:#5A4638;background:#FAF7F2;padding:8px 10px;border-radius:10px}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #E6DDD0;border-radius:14px;overflow:hidden;font-size:.82rem}
+th,td{padding:10px 12px;border-bottom:1px solid #F0E9DE;text-align:left}
+th{background:#F6EFE6;font-weight:600}
+tr:hover td{background:#FAF7F2;cursor:pointer}
+.tbl-wrap{overflow-x:auto;border-radius:14px}
+.hidden{display:none!important}
+.modal{position:fixed;inset:0;background:rgba(28,18,12,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.box{background:#fff;border-radius:18px;max-width:520px;width:100%;padding:20px;max-height:90vh;overflow-y:auto}
+.box h2{font-size:1.1rem;margin-bottom:4px}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0;font-size:.82rem}
+.meta div{background:#FAF7F2;padding:8px 10px;border-radius:10px}
+.meta span{display:block;font-size:.72rem;color:#7D6A5B}
+.close{background:#2C1D14;color:#fff;border:none;width:100%;padding:10px;margin-top:14px;border-radius:10px;font-weight:600}
+footer{text-align:center;font-size:.75rem;color:#8C7A6B;padding:24px 16px}
+footer a{color:#B06A32;text-decoration:none}
+</style></head><body>
+<header><div class="wrap">
+<div><h1>☕ 커피 테스팅 노트</h1><div class="sub">Notion 시음 기록 아카이브 (총 9건)</div></div>
+<div style="display:flex;gap:6px"><button id="bCard" class="active">카드</button><button id="bTbl">표</button></div>
+</div></header>
+<main class="wrap">
+<div class="controls">
+<input id="q" type="search" placeholder="원두명, 로스터리, 향미, 메모 검색...">
+<select id="fOri"><option value="">모든 원산지</option></select>
+<select id="fRoa"><option value="">모든 로스터리</option></select>
+</div>
+<div class="stats" id="stats"></div>
+<div id="grid" class="grid"></div>
+<div id="tbl" class="tbl-wrap hidden"><table><thead><tr><th>원두명</th><th>시음일</th><th>로스터리</th><th>원산지</th><th>가공방식</th><th>추출</th><th>향미</th></tr></thead><tbody id="tbody"></tbody></table></div>
+</main>
+<div id="modal" class="modal hidden"><div class="box"><h2 id="mName"></h2><div class="sub" id="mRoa"></div><div class="meta" id="mMeta"></div><div class="tags" id="mTags"></div><p class="memo" id="mMemo" style="margin-top:12px"></p><button class="close" id="mClose">닫기</button></div></div>
+<footer>데이터 출처: <a href="https://boiled-squid-75e.notion.site/438357285452806aa3fedeb3841e127d?v=43835728545280a79e14000c89f20ec2" target="_blank" rel="noopener">원본 노션 DB</a></footer>
+<script>
+const D=[
+["콜롬비아 빌라 율리아나 파파요","2026-12-13","Leetwo coffeebar","콜롬비아","워시드","","플로럴,바닐라,만다린","바닐라의 달달한 향과 만다린의 달콤함, 플로럴한 향미와 다채로운 단맛, 깨끗한 질감"],
+["너티누스","2026-12-16","Leetwo coffeebar","블렌드","","드립백","땅콩,아몬드,흑설탕","드립백 (Nutty Nuss) / 브라질 40%, 브라질 30%, 엘살바도르 30%"],
+["베리프룻","2026-12-16","Leetwo coffeebar","에티오피아","","드립백","딸기,크랜베리","드립백 (Berry Fruit) / 에티오피아 50% + 에티오피아 50% 블렌드 (라벨 우측 일부 가려짐: 부드러...)"],
+["콜롬비아 카페 로사리오 블루베리 코퍼먼티드","2026-12-16","Leetwo coffeebar","콜롬비아","코퍼먼티드","드립백","블루베리,코코아,밀키","드립백 (Cafe Rosario Blueberry Co-Fermented)"],
+["콜롬비아 우일라 엘 미라도르 핑크 부르봉 허니","2026-12-16","Leetwo coffeebar","콜롬비아","허니","드립백","체리,라즈베리,자두,적포도,황설탕","드립백 (Huila El Mirador Pink Bourbon Honey)"],
+["케냐 AA TOP 키리냐가 카이","2026-12-13","유정 1995","케냐","","","플럼,블랙커런트,오렌지,자몽",""],
+["에티오피아 구지 함벨라 틸트라 가요 G1 내추럴","2026-12-16","Leetwo coffeebar","에티오피아","내추럴","드립백","베리,황도,벨벳티,카카오","드립백 (Guji Hambela Tirtira Gayo G1 Natural)"],
+["에티오피아 예가체프 G1 아리차 내추럴","2026-12-16","어셈블커피 (ASSEMBLE COFFEE)","에티오피아","내추럴","드립백","","어셈블커피 드립백 12g / 제조일 2026.11.18 / 12.16 맛봄. 산미커피데 쓴맛이 있음. 변질된건지도?"],
+["예멘 모카 마타리","2026-12-16","유정1995","","","","",""]
+].map((x,i)=>({i,n:x[0],d:x[1],r:x[2],rg:x[2].replace(/\s/g,"")==="유정1995"?"유정 1995":x[2],o:x[3],p:x[4],b:x[5],f:x[6]?x[6].split(","):[],m:x[7]}));
+const $=id=>document.getElementById(id),esc=s=>String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let view="card";
+const fill=(id,vals)=>{vals=[...new Set(vals)].filter(Boolean).sort();$(id).innerHTML+=vals.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join("")};
+fill("fOri",D.map(x=>x.o));fill("fRoa",D.map(x=>x.rg));
+function render(){
+const q=$("q").value.trim().toLowerCase(),fo=$("fOri").value,fr=$("fRoa").value;
+const list=D.filter(x=>(!fo||x.o===fo)&&(!fr||x.rg===fr)&&(!q||[x.n,x.r,x.o,x.p,x.b,x.m,...x.f].join(" ").toLowerCase().includes(q))).sort((a,b)=>b.d.localeCompare(a.d));
+$("stats").textContent=`표시 중: ${list.length} / ${D.length}건`;
+$("grid").classList.toggle("hidden",view!=="card");$("tbl").classList.toggle("hidden",view!=="tbl");
+$("grid").innerHTML=list.map(x=>`<div class="card" data-i="${x.i}"><div class="row"><div><span class="badge">${esc(x.o||"원산지 미입력")}</span> ${x.b?`<span class="badge b">${esc(x.b)}</span>`:""}</div><span class="date">${x.d}</span></div><div class="name">${esc(x.n)}</div><div class="roaster">${esc(x.r)}${x.p?" · "+esc(x.p):""}</div><div class="tags">${x.f.map(t=>`<span class="tag">${esc(t)}</span>`).join("")||'<span class="date">향미 미입력</span>'}</div>${x.m?`<div class="memo">${esc(x.m)}</div>`:""}</div>`).join("");
+$("tbody").innerHTML=list.map(x=>`<tr data-i="${x.i}"><td><b>${esc(x.n)}</b></td><td>${x.d}</td><td>${esc(x.r)}</td><td>${esc(x.o||"-")}</td><td>${esc(x.p||"-")}</td><td>${esc(x.b||"-")}</td><td>${esc(x.f.join(", ")||"-")}</td></tr>`).join("");
+}
+function openM(i){const x=D[i];$("mName").textContent=x.n;$("mRoa").textContent=x.r||"-";
+$("mMeta").innerHTML=[["시음일",x.d],["원산지",x.o||"미입력"],["가공방식",x.p||"미입력"],["추출 방식",x.b||"미입력"]].map(k=>`<div><span>${k[0]}</span><b>${esc(k[1])}</b></div>`).join("");
+$("mTags").innerHTML=x.f.map(t=>`<span class="tag">${esc(t)}</span>`).join("")||'<span class="date">향미 미입력</span>';
+$("mMemo").textContent=x.m||"메모 없음";$("modal").classList.remove("hidden")}
+$("grid").onclick=$("tbody").onclick=e=>{const t=e.target.closest("[data-i]");if(t)openM(+t.dataset.i)};
+$("mClose").onclick=()=>$("modal").classList.add("hidden");
+$("modal").onclick=e=>{if(e.target.id==="modal")$("modal").classList.add("hidden")};
+$("q").oninput=$("fOri").onchange=$("fRoa").onchange=render;
+$("bCard").onclick=()=>{view="card";$("bCard").classList.add("active");$("bTbl").classList.remove("active");render()};
+$("bTbl").onclick=()=>{view="tbl";$("bTbl").classList.add("active");$("bCard").classList.remove("active");render()};
+render();
+</script></body></html>
