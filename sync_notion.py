@@ -24,6 +24,8 @@ def prop_text(p):
         return "" if v is None else str(v)
     return ""
 
+def prop_bool(p): return bool(p and p.get("checkbox"))
+    
 def fetch_all():
     rows, cursor = [], None
     while True:
@@ -62,6 +64,7 @@ def main():
             "bd": prop_text(pr.get("바디감")),
             "sc": prop_text(pr.get("총점")),
             "m": prop_text(pr.get("메모")),
+"fav": prop_bool(pr.get("인생커피")),
         })
     items.sort(key=lambda x: x["d"], reverse=True)
     with open("data.json", "w", encoding="utf-8") as f:
