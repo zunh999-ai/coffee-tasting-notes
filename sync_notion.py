@@ -1,76 +1,220 @@
-from datetime import datetime, timezone
-import json, os, urllib.request
+"""Notion 커피 시음 데이터베이스를 읽어 data.json 으로 저장하는 스크립트.
 
-TOKEN = os.environ["NOTION_TOKEN"]
-DB_ID = os.environ.get("NOTION_DATABASE_ID", "438357285452806aa3fedeb3841e127d").replace("-", "")
-HEADERS = {
-    "Authorization": f"Bearer {TOKEN}",
-    "Notion-Version": "2022-06-28",
-    "Content-Type": "application/json",
+- GitHub Actions 에서 30분마다 실행된다.
+- 내용이 실제로 바뀌었을 때만 updated_at 을 갱신해, 불필요한 커밋이 생기지 않게 한다.
+"""
+from datetime import datetime, timezone
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+
+OUTPUT_FILE = "data.json"
+DEFAULT_DB_ID = "438357285452806aa3fedeb3841e127d"
+NOTION_VERSION = "2022-06-28"
+
+# 같은 로스터리를 다르게 적은 경우 하나로 합친다 (공백을 뺀 이름 → 표시할 이름)
+ROASTER_ALIASES = {
+    "유정1995": "유정 1995",
 }
 
+# 이 이름의 속성이 Notion 에 꼭 있어야 한다 (없으면 동기화를 멈춤)
+REQUIRED_PROPS = ["원두명"]
+# 없어도 동작은 하지만, 이름이 바뀌었을 수 있으니 경고를 출력한다
+OPTIONAL_PROPS = ["시음일", "로스터리", "원산지", "가공방식", "배전도", "추출 방식",
+                  "향미 노트", "산미", "단맛", "바디감", "총점", "메모", "인생커피"]
+
+TOKEN = os.environ.get("NOTION_TOKEN", "").strip()
+# GitHub 비밀값이 비어 있으면 빈 문자열이 들어오므로 `or` 로 기본값을 사용한다
+DB_ID = (os.environ.get("NOTION_DATABASE_ID") or DEFAULT_DB_ID).strip().replace("-", "")
+
+
 def prop_text(p):
-    if not p: return ""
+    """Notion 속성 값을 글자로 변환한다."""
+    if not p:
+        return ""
     t = p.get("type")
     if t in ("title", "rich_text"):
         return "".join(x.get("plain_text", "") for x in p.get(t, [])).strip()
-    if t == "select":
-        return (p.get("select") or {}).get("name", "").strip()
+    if t in ("select", "status"):
+        return ((p.get(t) or {}).get("name") or "").strip()
     if t == "multi_select":
-        return ",".join(x.get("name", "") for x in p.get("multi_select", []))
+        return ", ".join(x.get("name", "") for x in p.get("multi_select", []))
     if t == "date":
-        return (p.get("date") or {}).get("start", "")[:10]
+        return ((p.get("date") or {}).get("start") or "")[:10]
     if t == "number":
         v = p.get("number")
         return "" if v is None else str(v)
+    if t == "formula":
+        f = p.get("formula") or {}
+        v = f.get(f.get("type"))
+        return "" if v is None else str(v)
     return ""
 
-def prop_bool(p): return bool(p and p.get("checkbox"))
-    
+
+def prop_list(p):
+    """다중 선택(태그) 또는 쉼표로 구분된 글자를 목록으로 변환한다."""
+    if not p:
+        return []
+    if p.get("type") == "multi_select":
+        # 태그 이름 안에 쉼표가 있어도 깨지지 않도록 그대로 목록으로 사용
+        return [x.get("name", "").strip() for x in p.get("multi_select", []) if x.get("name", "").strip()]
+    return [s.strip() for s in prop_text(p).split(",") if s.strip()]
+
+
+def prop_number(p):
+    """숫자 속성을 숫자(없으면 null)로 변환한다."""
+    raw = prop_text(p)
+    try:
+        n = float(raw)
+    except ValueError:
+        return None
+    return int(n) if n.is_integer() else n
+
+
+def prop_bool(p):
+    return bool(p and p.get("checkbox"))
+
+
+def norm_roaster(name):
+    name = re.sub(r"\s+", " ", name or "").strip()
+    return ROASTER_ALIASES.get(name.replace(" ", ""), name)
+
+
+def notion_request(body, retries=3):
+    """Notion API 호출. 일시적인 오류(429, 5xx)는 잠시 후 다시 시도한다."""
+    req = urllib.request.Request(
+        f"https://api.notion.com/v1/databases/{DB_ID}/query",
+        data=json.dumps(body).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {TOKEN}",
+            "Notion-Version": NOTION_VERSION,
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    for attempt in range(1, retries + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as res:
+                return json.loads(res.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", "replace")
+            if e.code in (429, 500, 502, 503, 504) and attempt < retries:
+                wait = int(e.headers.get("Retry-After") or 2 ** attempt)
+                print(f"Notion API {e.code} 오류, {wait}초 후 재시도 ({attempt}/{retries})")
+                time.sleep(wait)
+                continue
+            raise SystemExit(f"Notion API 오류 {e.code}: {detail}")
+        except urllib.error.URLError as e:
+            if attempt < retries:
+                time.sleep(2 ** attempt)
+                continue
+            raise SystemExit(f"Notion API 연결 실패: {e.reason}")
+
+
 def fetch_all():
     rows, cursor = [], None
     while True:
         body = {"page_size": 100}
-        if cursor: body["start_cursor"] = cursor
-        req = urllib.request.Request(
-            f"https://api.notion.com/v1/databases/{DB_ID}/query",
-            data=json.dumps(body).encode("utf-8"),
-            headers=HEADERS,
-            method="POST",
-        )
-        with urllib.request.urlopen(req) as res:
-            data = json.loads(res.read().decode("utf-8"))
+        if cursor:
+            body["start_cursor"] = cursor
+        data = notion_request(body)
         rows.extend(data.get("results", []))
-        if not data.get("has_more"): break
+        if not data.get("has_more"):
+            break
         cursor = data.get("next_cursor")
     return rows
 
-def main():
-    items = []
-    for row in fetch_all():
-        pr = row.get("properties", {})
-        fl_raw = prop_text(pr.get("향미 노트"))
-        flavors = [s.strip() for s in fl_raw.split(",") if s.strip()]
-        items.append({
-            "n": prop_text(pr.get("원두명")),
-            "d": prop_text(pr.get("시음일")),
-            "r": prop_text(pr.get("로스터리")),
-            "o": prop_text(pr.get("원산지")),
-            "p": prop_text(pr.get("가공방식")),
-            "rt": prop_text(pr.get("배전도")),
-            "b": prop_text(pr.get("추출 방식")),
-            "f": flavors,
-            "ac": prop_text(pr.get("산미")),
-            "sw": prop_text(pr.get("단맛")),
-            "bd": prop_text(pr.get("바디감")),
-            "sc": prop_text(pr.get("총점")),
-            "m": prop_text(pr.get("메모")),
-"fav": prop_bool(pr.get("인생커피")),
-        })
+
+def to_item(row):
+    pr = row.get("properties", {})
+    return {
+        "n": prop_text(pr.get("원두명")),
+        "d": prop_text(pr.get("시음일")),
+        "r": norm_roaster(prop_text(pr.get("로스터리"))),
+        "o": prop_text(pr.get("원산지")),
+        "p": prop_text(pr.get("가공방식")),
+        "rt": prop_text(pr.get("배전도")),
+        "b": prop_text(pr.get("추출 방식")),
+        "f": prop_list(pr.get("향미 노트")),
+        "ac": prop_number(pr.get("산미")),
+        "sw": prop_number(pr.get("단맛")),
+        "bd": prop_number(pr.get("바디감")),
+        "sc": prop_number(pr.get("총점")),
+        "m": prop_text(pr.get("메모")),
+        "fav": prop_bool(pr.get("인생커피")),
+    }
+
+
+def load_previous():
+    try:
+        with open(OUTPUT_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def check_schema(rows):
+    """Notion 에서 속성(열) 이름이 바뀌었는지 확인한다.
+
+    필수 속성이 없으면 오류로 멈추고(웹 페이지가 비는 것을 막기 위해),
+    선택 속성이 없으면 경고만 출력한다.
+    """
+    if not rows:
+        return
+    found = set()
+    for row in rows:
+        found.update(row.get("properties", {}).keys())
+    missing_required = [k for k in REQUIRED_PROPS if k not in found]
+    if missing_required:
+        raise SystemExit(
+            f"Notion 데이터베이스에 필수 속성 {missing_required} 이(가) 없습니다. "
+            f"속성 이름이 바뀌었는지 확인하세요. (현재 속성: {sorted(found)})"
+        )
+    missing_optional = [k for k in OPTIONAL_PROPS if k not in found]
+    if missing_optional:
+        print(f"[경고] Notion 에서 찾을 수 없는 속성: {missing_optional} (해당 값은 빈 칸으로 저장됨)")
+
+
+def build_items(rows):
+    items = [to_item(r) for r in rows]
+    items = [x for x in items if x["n"]]  # 이름 없는 빈 행 제외
+    # 최신 시음일 순, 같은 날이면 이름 순 (항상 같은 순서가 되도록)
+    items.sort(key=lambda x: x["n"])
     items.sort(key=lambda x: x["d"], reverse=True)
-    with open("data.json", "w", encoding="utf-8") as f:
-        json.dump({"updated_at": datetime.now(timezone.utc).isoformat(), "notes": items}, f, ensure_ascii=False, indent=2)
-    print(f"Synced {len(items)} notes to data.json")
+    return items
+
+
+def main():
+    if not TOKEN:
+        sys.exit("NOTION_TOKEN 환경변수가 설정되지 않았습니다.")
+
+    rows = fetch_all()
+    check_schema(rows)
+    items = build_items(rows)
+
+    prev = load_previous()
+    # 안전장치: 기존 기록이 있는데 갑자기 0건이 되면 실수(권한 해제 등)일 가능성이 높으므로 덮어쓰지 않는다
+    if not items and prev.get("notes") and os.environ.get("ALLOW_EMPTY") != "1":
+        raise SystemExit(
+            f"Notion 에서 가져온 기록이 0건입니다 (기존 {len(prev['notes'])}건). "
+            "data.json 을 지키기 위해 중단합니다. 정말 비우려면 ALLOW_EMPTY=1 로 실행하세요."
+        )
+    if prev.get("notes") == items:
+        print(f"변경 없음 ({len(items)}건) - data.json 을 그대로 둡니다.")
+        return
+
+    out = {"updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "notes": items}
+    tmp = OUTPUT_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.replace(tmp, OUTPUT_FILE)  # 쓰기 도중 실패해도 기존 파일이 깨지지 않도록
+    print(f"Synced {len(items)} notes to {OUTPUT_FILE}")
+
 
 if __name__ == "__main__":
     main()

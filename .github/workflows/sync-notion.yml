@@ -5,14 +5,21 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+# 동시에 두 번 실행되어 push 가 충돌하지 않도록 한 번에 하나만 실행
+concurrency:
+  group: sync-notion
+  cancel-in-progress: false
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Run sync script tests
+        run: python3 -m unittest test_sync.py
       - name: Sync Notion DB to data.json
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
@@ -23,4 +30,11 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data.json
-          git diff --staged --quiet || (git commit -m "Sync coffee tasting notes from Notion" && git push)
+          if git diff --staged --quiet; then
+            echo "변경 사항 없음"
+            exit 0
+          fi
+          git commit -m "Sync coffee tasting notes from Notion"
+          # 실행 도중 다른 커밋이 올라왔을 수 있으므로 최신 내용 위에 다시 얹어서 push
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push
