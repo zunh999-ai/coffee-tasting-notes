@@ -1,102 +1,809 @@
 <!DOCTYPE html>
-<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>커피 테스팅 노트</title>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>커피 테스팅 노트 · Coffee Tasting Journal</title>
 <style>
+:root{
+  --bg:#F6F1E9;
+  --surface:#FFFCF8;
+  --surface-soft:#F3ECE1;
+  --border:#E5DACB;
+  --border-strong:#D5C5B0;
+  --ink:#231812;
+  --ink-2:#5A473A;
+  --muted:#877364;
+  --accent:#A85D2A;
+  --accent-soft:#F9ECDF;
+  --gold:#C58F1E;
+  --gold-bg:#FFF9E6;
+  --gold-border:#E6C973;
+  --radius:18px;
+  --shadow-sm:0 2px 10px -4px rgba(35,24,18,.08);
+  --shadow-md:0 16px 34px -18px rgba(35,24,18,.22);
+}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui,-apple-system,'Noto Sans KR',sans-serif;background:#FAF7F2;color:#2C1D14;line-height:1.5}
-header{background:#fff;border-bottom:1px solid #E6DDD0;padding:16px 20px;position:sticky;top:0;z-index:10}
-.wrap{max-width:1080px;margin:0 auto}
-header .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-h1{font-size:1.15rem;font-weight:700}
-.sub{font-size:.78rem;color:#7D6A5B}
-main{padding:20px}
-.controls{background:#fff;border:1px solid #E6DDD0;border-radius:14px;padding:12px;display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
-input,select,button{font:inherit;font-size:.85rem;border:1px solid #E6DDD0;border-radius:10px;padding:8px 12px;background:#FAF7F2;color:#2C1D14}
-input{flex:1;min-width:180px}
-button{cursor:pointer;background:#fff}
-button.active{background:#2C1D14;color:#fff;border-color:#2C1D14}
-.stats{font-size:.82rem;color:#6E5A4B;margin-bottom:12px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
-.card{background:#fff;border:1px solid #E6DDD0;border-radius:16px;padding:16px;cursor:pointer;transition:.15s;display:flex;flex-direction:column;gap:8px}
-.card:hover{transform:translateY(-2px);box-shadow:0 8px 20px -10px rgba(44,29,20,.15)}
-.row{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
-.badge{font-size:.72rem;padding:2px 8px;border-radius:99px;background:#EFE6DA;color:#2C1D14;font-weight:600}
-.badge.b{background:#FFF3E6;color:#B06A32}
-.date{font-size:.72rem;color:#8C7A6B}
-.name{font-size:.98rem;font-weight:700}
-.roaster{font-size:.8rem;color:#6E5A4B}
-.tags{display:flex;flex-wrap:wrap;gap:5px}
-.tag{font-size:.72rem;padding:2px 8px;border-radius:99px;background:#F6EFE6;color:#4A3224;border:1px solid #E6DDD0}
-.memo{font-size:.78rem;color:#5A4638;background:#FAF7F2;padding:8px 10px;border-radius:10px}
-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #E6DDD0;border-radius:14px;overflow:hidden;font-size:.82rem}
-th,td{padding:10px 12px;border-bottom:1px solid #F0E9DE;text-align:left}
-th{background:#F6EFE6;font-weight:600}
-tr:hover td{background:#FAF7F2;cursor:pointer}
-.tbl-wrap{overflow-x:auto;border-radius:14px}
+body{
+  font-family:'Apple SD Gothic Neo','Pretendard','Noto Sans KR',system-ui,-apple-system,sans-serif;
+  background:radial-gradient(circle at 12% 0%,#FCF8F2 0%,var(--bg) 52%,#EFE7DA 100%);
+  color:var(--ink);
+  line-height:1.55;
+  min-height:100vh;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+
+header{
+  position:sticky;
+  top:0;
+  z-index:20;
+  background:rgba(255,252,248,.86);
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--border);
+  padding:18px 0;
+}
+.header-inner{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:16px;
+  flex-wrap:wrap;
+}
+.brand{display:flex;flex-direction:column;gap:3px}
+.eyebrow{
+  font-size:.68rem;
+  font-weight:700;
+  letter-spacing:.14em;
+  text-transform:uppercase;
+  color:var(--accent);
+}
+h1{
+  font-family:'AppleMyungjo','Nanum Myeongjo','Noto Serif KR',Georgia,serif;
+  font-size:1.45rem;
+  font-weight:700;
+  letter-spacing:-.02em;
+  color:var(--ink);
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.sub{
+  font-size:.78rem;
+  color:var(--muted);
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.sync-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:2px 9px;
+  border-radius:99px;
+  background:var(--surface-soft);
+  border:1px solid var(--border);
+  color:var(--ink-2);
+  font-size:.72rem;
+  font-weight:500;
+}
+.sync-dot{width:6px;height:6px;border-radius:50%;background:#4E8C5E;display:inline-block}
+.view-toggle{
+  display:inline-flex;
+  padding:3px;
+  background:var(--surface-soft);
+  border:1px solid var(--border);
+  border-radius:12px;
+  gap:2px;
+}
+.view-toggle button{
+  border:none;
+  background:transparent;
+  color:var(--ink-2);
+  font-size:.82rem;
+  font-weight:600;
+  padding:7px 14px;
+  border-radius:9px;
+  cursor:pointer;
+  transition:.18s ease;
+}
+.view-toggle button.active{
+  background:var(--ink);
+  color:#fff;
+  box-shadow:var(--shadow-sm);
+}
+
+main{padding:24px 0 40px}
+
+.kpi-strip{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:12px;
+  margin-bottom:18px;
+}
+.kpi{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:16px;
+  padding:14px 16px;
+  box-shadow:var(--shadow-sm);
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+}
+.kpi .label{font-size:.73rem;color:var(--muted);font-weight:500}
+.kpi .val{
+  font-family:'AppleMyungjo','Nanum Myeongjo','Noto Serif KR',Georgia,serif;
+  font-size:1.35rem;
+  font-weight:700;
+  color:var(--ink);
+  font-variant-numeric:tabular-nums;
+}
+.kpi.gold{background:linear-gradient(135deg,#FFFDF3 0%,var(--gold-bg) 100%);border-color:var(--gold-border)}
+.kpi.gold .val{color:#8E610B}
+
+.controls{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:14px;
+  box-shadow:var(--shadow-sm);
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  margin-bottom:16px;
+}
+.controls-row{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  align-items:center;
+}
+input,select,.btn-chip{
+  font:inherit;
+  font-size:.84rem;
+  border:1px solid var(--border);
+  border-radius:11px;
+  padding:9px 12px;
+  background:var(--bg);
+  color:var(--ink);
+  transition:border-color .15s,background .15s,box-shadow .15s;
+}
+input:focus,select:focus{
+  outline:none;
+  border-color:var(--accent);
+  background:#fff;
+  box-shadow:0 0 0 3px rgba(168,93,42,.12);
+}
+input[type="search"]{flex:1;min-width:210px}
+select{cursor:pointer}
+.btn-chip{
+  cursor:pointer;
+  font-weight:600;
+  background:var(--surface);
+  color:var(--ink-2);
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  white-space:nowrap;
+}
+.btn-chip:hover{border-color:var(--border-strong);background:var(--surface-soft)}
+.btn-chip.active{
+  background:var(--gold-bg);
+  border-color:var(--gold-border);
+  color:#855907;
+}
+.btn-reset{
+  border:none;
+  background:transparent;
+  color:var(--accent);
+  font-size:.8rem;
+  font-weight:600;
+  padding:6px 8px;
+  cursor:pointer;
+}
+.btn-reset:hover{text-decoration:underline}
+
+.stats-bar{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:10px;
+  margin-bottom:14px;
+  font-size:.81rem;
+  color:var(--muted);
+  flex-wrap:wrap;
+}
+.active-filter-hint{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  color:var(--accent);
+  font-weight:600;
+}
+
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(310px,1fr));
+  gap:16px;
+}
+.card{
+  position:relative;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:18px;
+  cursor:pointer;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  box-shadow:var(--shadow-sm);
+  transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease;
+  overflow:hidden;
+}
+.card:hover{
+  transform:translateY(-3px);
+  box-shadow:var(--shadow-md);
+  border-color:var(--border-strong);
+}
+.card.fav{
+  background:linear-gradient(160deg,#FFFDF4 0%,#FFF7DB 100%);
+  border-color:var(--gold-border);
+}
+.card.fav::before{
+  content:"";
+  position:absolute;
+  left:0;top:0;bottom:0;
+  width:4px;
+  background:linear-gradient(180deg,#E0A82E 0%,#B87F12 100%);
+}
+.row{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.badges{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.badge{
+  font-size:.7rem;
+  padding:3px 9px;
+  border-radius:99px;
+  background:var(--surface-soft);
+  color:var(--ink);
+  font-weight:600;
+  letter-spacing:-.01em;
+}
+.badge.muted{color:var(--muted);font-weight:500}
+.badge.brew{background:var(--accent-soft);color:var(--accent)}
+.badge.fav-badge{
+  background:#F6E2A2;
+  color:#754D06;
+  border:1px solid #E2BE57;
+}
+.date{font-size:.73rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.name{
+  font-family:'AppleMyungjo','Nanum Myeongjo','Noto Serif KR',Georgia,serif;
+  font-size:1.08rem;
+  font-weight:700;
+  letter-spacing:-.015em;
+  line-height:1.38;
+  color:var(--ink);
+}
+.roaster{
+  font-size:.81rem;
+  color:var(--ink-2);
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex-wrap:wrap;
+}
+.roaster .sep{color:var(--border-strong)}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.tag{
+  font-size:.72rem;
+  padding:3px 9px;
+  border-radius:99px;
+  background:#F7F1E8;
+  color:#4A3527;
+  border:1px solid var(--border);
+  cursor:pointer;
+  transition:.15s;
+}
+.tag:hover{background:var(--accent-soft);border-color:#DFBA9C;color:var(--accent)}
+.tag.selected{background:var(--accent);border-color:var(--accent);color:#fff}
+.card-footer{margin-top:auto;display:flex;flex-direction:column;gap:8px}
+.memo{
+  font-size:.79rem;
+  color:#564235;
+  background:rgba(243,236,225,.65);
+  border:1px solid rgba(229,218,203,.7);
+  padding:10px 12px;
+  border-radius:12px;
+  line-height:1.5;
+  display:-webkit-box;
+  -webkit-line-clamp:3;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+.card.fav .memo{background:rgba(255,255,255,.65);border-color:rgba(230,201,115,.6)}
+.score-chip{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  font-size:.74rem;
+  font-weight:700;
+  color:var(--accent);
+  background:var(--accent-soft);
+  padding:2px 8px;
+  border-radius:99px;
+}
+
+.tbl-wrap{
+  overflow-x:auto;
+  border-radius:var(--radius);
+  border:1px solid var(--border);
+  background:var(--surface);
+  box-shadow:var(--shadow-sm);
+}
+table{width:100%;border-collapse:collapse;font-size:.83rem;min-width:740px}
+th,td{padding:12px 14px;border-bottom:1px solid #EFE7DB;text-align:left;vertical-align:middle}
+th{
+  background:var(--surface-soft);
+  color:var(--ink-2);
+  font-size:.76rem;
+  font-weight:700;
+  letter-spacing:.01em;
+  white-space:nowrap;
+}
+tbody tr{transition:background .15s;cursor:pointer}
+tbody tr:hover td{background:#FAF4EA}
+tbody tr.fav td{background:var(--gold-bg)}
+tbody tr.fav td:first-child{box-shadow:inset 4px 0 0 var(--gold)}
+tbody tr.fav:hover td{background:#FFF1C7}
+tbody tr:last-child td{border-bottom:none}
+.td-name{font-weight:700;color:var(--ink)}
+.td-num{font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.err{
+  grid-column:1/-1;
+  background:var(--surface);
+  border:1px dashed var(--border-strong);
+  border-radius:var(--radius);
+  padding:40px 20px;
+  text-align:center;
+  color:var(--muted);
+  font-size:.9rem;
+}
+
+.modal{
+  position:fixed;
+  inset:0;
+  background:rgba(24,16,11,.55);
+  backdrop-filter:blur(5px);
+  -webkit-backdrop-filter:blur(5px);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:18px;
+  z-index:50;
+}
+.box{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:22px;
+  max-width:560px;
+  width:100%;
+  padding:26px;
+  max-height:90vh;
+  overflow-y:auto;
+  box-shadow:0 28px 64px -20px rgba(24,16,11,.42);
+}
+.modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.box h2{
+  font-family:'AppleMyungjo','Nanum Myeongjo','Noto Serif KR',Georgia,serif;
+  font-size:1.3rem;
+  font-weight:700;
+  line-height:1.35;
+  margin:6px 0 4px;
+}
+.meta{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+  margin:18px 0 14px;
+}
+.meta div{
+  background:var(--surface-soft);
+  padding:10px 12px;
+  border-radius:12px;
+  font-size:.84rem;
+}
+.meta span{display:block;font-size:.71rem;color:var(--muted);margin-bottom:2px}
+.profile-box{
+  background:#FAF5EC;
+  border:1px solid var(--border);
+  border-radius:14px;
+  padding:12px 14px;
+  margin-bottom:14px;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.meter{display:grid;grid-template-columns:56px 1fr 34px;align-items:center;gap:10px;font-size:.78rem;color:var(--ink-2)}
+.track{height:7px;background:#E8DDCE;border-radius:99px;overflow:hidden}
+.fill{height:100%;background:linear-gradient(90deg,#C97B42,#8F4B1E);border-radius:99px}
+.modal-label{font-size:.73rem;font-weight:700;color:var(--muted);margin:14px 0 6px}
+.modal-memo{
+  font-size:.86rem;
+  color:var(--ink-2);
+  background:var(--surface-soft);
+  padding:12px 14px;
+  border-radius:12px;
+  line-height:1.6;
+  white-space:pre-line;
+}
+.close{
+  background:var(--ink);
+  color:#fff;
+  border:none;
+  width:100%;
+  padding:12px;
+  margin-top:18px;
+  border-radius:12px;
+  font-size:.88rem;
+  font-weight:600;
+  cursor:pointer;
+  transition:opacity .15s;
+}
+.close:hover{opacity:.9}
 .hidden{display:none!important}
-.modal{position:fixed;inset:0;background:rgba(28,18,12,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
-.box{background:#fff;border-radius:18px;max-width:520px;width:100%;padding:20px;max-height:90vh;overflow-y:auto}
-.box h2{font-size:1.1rem;margin-bottom:4px}
-.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0;font-size:.82rem}
-.meta div{background:#FAF7F2;padding:8px 10px;border-radius:10px}
-.meta span{display:block;font-size:.72rem;color:#7D6A5B}
-.close{background:#2C1D14;color:#fff;border:none;width:100%;padding:10px;margin-top:14px;border-radius:10px;font-weight:600}
-footer{text-align:center;font-size:.75rem;color:#8C7A6B;padding:24px 16px}
-footer a{color:#B06A32;text-decoration:none}
-.card.fav{background:#FFF9DB;border-color:#E8D27A}
-tr.fav td{background:#FFF9DB}
-tr.fav:hover td{background:#FFF3BF}
-.err{grid-column:1/-1;background:#fff;border:1px solid #E6DDD0;border-radius:16px;padding:24px;text-align:center;color:#7D6A5B}
-</style></head><body>
-<header><div class="wrap">
-<div><h1>☕ 커피 테스팅 노트</h1><div class="sub">Notion 시음 기록 아카이브 (총 9건)</div></div>
-<div style="display:flex;gap:6px"><button id="bCard" class="active">카드</button><button id="bTbl">표</button></div>
-</div></header>
+
+footer{
+  text-align:center;
+  font-size:.76rem;
+  color:var(--muted);
+  padding:20px 16px 36px;
+}
+footer a{color:var(--accent);text-decoration:none;font-weight:600}
+footer a:hover{text-decoration:underline}
+
+@media (max-width:720px){
+  .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid{grid-template-columns:1fr}
+  h1{font-size:1.25rem}
+  .controls-row select{flex:1;min-width:130px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap header-inner">
+    <div class="brand">
+      <div class="eyebrow">Coffee Tasting Journal</div>
+      <h1>☕ 커피 테스팅 노트</h1>
+      <div class="sub" id="subText">Notion 시음 기록 아카이브를 불러오는 중...</div>
+    </div>
+    <div class="view-toggle" role="tablist" aria-label="보기 방식 전환">
+      <button id="bCard" class="active" type="button">카드</button>
+      <button id="bTbl" type="button">표</button>
+    </div>
+  </div>
+</header>
+
 <main class="wrap">
-<div class="controls">
-<input id="q" type="search" placeholder="원두명, 로스터리, 향미, 메모 검색...">
-<select id="fOri"><option value="">모든 원산지</option></select>
-<select id="fRoa"><option value="">모든 로스터리</option></select>
-</div>
-<div class="stats" id="stats"></div>
-<div id="grid" class="grid"></div>
-<div id="tbl" class="tbl-wrap hidden"><table><thead><tr><th>원두명</th><th>시음일</th><th>로스터리</th><th>원산지</th><th>가공방식</th><th>추출</th><th>향미</th></tr></thead><tbody id="tbody"></tbody></table></div>
+  <section class="kpi-strip" aria-label="시음 기록 요약">
+    <div class="kpi"><span class="label">전체 기록</span><span class="val" id="kTotal">-</span></div>
+    <div class="kpi gold"><span class="label">인생커피</span><span class="val" id="kFav">-</span></div>
+    <div class="kpi"><span class="label">원산지</span><span class="val" id="kOri">-</span></div>
+    <div class="kpi"><span class="label">로스터리</span><span class="val" id="kRoa">-</span></div>
+  </section>
+
+  <section class="controls" aria-label="검색 및 필터">
+    <div class="controls-row">
+      <input id="q" type="search" placeholder="원두명, 로스터리, 향미, 메모 검색...">
+      <button id="bFav" class="btn-chip" type="button">★ 인생커피만</button>
+      <button id="bReset" class="btn-reset hidden" type="button">필터 초기화</button>
+    </div>
+    <div class="controls-row">
+      <select id="fOri"><option value="">모든 원산지</option></select>
+      <select id="fRoa"><option value="">모든 로스터리</option></select>
+      <select id="fProc"><option value="">모든 가공방식</option></select>
+      <select id="fBrew"><option value="">모든 추출 방식</option></select>
+      <select id="fSort">
+        <option value="date">최신순</option>
+        <option value="fav">인생커피 우선</option>
+        <option value="score">총점 높은순</option>
+      </select>
+    </div>
+  </section>
+
+  <div class="stats-bar">
+    <span id="stats">데이터를 불러오는 중...</span>
+    <span id="tagHint" class="active-filter-hint hidden"></span>
+  </div>
+
+  <div id="grid" class="grid"></div>
+  <div id="tbl" class="tbl-wrap hidden">
+    <table>
+      <thead>
+        <tr>
+          <th>원두명</th>
+          <th>시음일</th>
+          <th>로스터리</th>
+          <th>원산지</th>
+          <th>가공방식</th>
+          <th>추출</th>
+          <th>총점</th>
+          <th>향미 노트</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
 </main>
-<div id="modal" class="modal hidden"><div class="box"><h2 id="mName"></h2><div class="sub" id="mRoa"></div><div class="meta" id="mMeta"></div><div class="tags" id="mTags"></div><p class="memo" id="mMemo" style="margin-top:12px"></p><button class="close" id="mClose">닫기</button></div></div>
-<footer>데이터 출처: <a href="https://boiled-squid-75e.notion.site/438357285452806aa3fedeb3841e127d?v=43835728545280a79e14000c89f20ec2" target="_blank" rel="noopener">원본 노션 DB</a></footer>
+
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mName">
+  <div class="box">
+    <div class="modal-head">
+      <div style="min-width:0">
+        <div id="mBadges" class="badges"></div>
+        <h2 id="mName"></h2>
+        <div class="sub" id="mRoa"></div>
+      </div>
+    </div>
+    <div class="meta" id="mMeta"></div>
+    <div id="mProfile" class="profile-box hidden"></div>
+    <div class="modal-label">향미 노트</div>
+    <div class="tags" id="mTags"></div>
+    <div class="modal-label">메모</div>
+    <p class="modal-memo" id="mMemo"></p>
+    <button class="close" id="mClose" type="button">닫기</button>
+  </div>
+</div>
+
+<footer>
+  데이터 출처: <a href="https://boiled-squid-75e.notion.site/438357285452806aa3fedeb3841e127d?v=43835728545280a79e14000c89f20ec2" target="_blank" rel="noopener">원본 Notion 데이터베이스</a> · 30분 주기 자동 동기화
+</footer>
+
 <script>
-const $=id=>document.getElementById(id),esc=s=>String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-let D=[],view="card",loadErr=false;
-const fill=(id,vals)=>{vals=[...new Set(vals)].filter(Boolean).sort();$(id).innerHTML=$(id).options[0].outerHTML+vals.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join("")};
-function render(){
-if(loadErr){
-$("stats").textContent="데이터를 불러오지 못했습니다.";
-$("grid").classList.remove("hidden");$("tbl").classList.add("hidden");
-$("grid").innerHTML='<div class="err">data.json 파일을 불러오는데 실패했습니다. 잠시 후 다시 시도해 주세요.</div>';
-return;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const normRoaster = r => (r || "").replace(/\s/g,"") === "유정1995" ? "유정 1995" : (r || "").trim();
+const numVal = v => { const n = Number(v); return v !== "" && v !== null && v !== undefined && Number.isFinite(n) ? n : null; };
+const fmtKST = v => {
+  if (!v) return "";
+  const dt = new Date(v);
+  if (isNaN(dt.getTime())) return "";
+  const p = new Intl.DateTimeFormat("en-CA", {
+    timeZone:"Asia/Seoul", year:"numeric", month:"2-digit", day:"2-digit",
+    hour:"2-digit", minute:"2-digit", hour12:false
+  }).formatToParts(dt);
+  const m = Object.fromEntries(p.map(x => [x.type, x.value]));
+  return `${m.year}.${m.month}.${m.day} ${m.hour === "24" ? "00" : m.hour}:${m.minute}`;
+};
+
+let D = [], view = "card", onlyFav = false, activeTag = "", loadErr = false;
+
+const fill = (id, vals) => {
+  const uniq = [...new Set(vals)].filter(Boolean).sort((a,b) => a.localeCompare(b,"ko"));
+  const first = $(id).options[0].outerHTML;
+  $(id).innerHTML = first + uniq.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+};
+
+function updateResetVisibility() {
+  const dirty = Boolean(
+    $("q").value.trim() || $("fOri").value || $("fRoa").value ||
+    $("fProc").value || $("fBrew").value || onlyFav || activeTag || $("fSort").value !== "date"
+  );
+  $("bReset").classList.toggle("hidden", !dirty);
 }
-const q=$("q").value.trim().toLowerCase(),fo=$("fOri").value,fr=$("fRoa").value;
-const list=D.filter(x=>(!fo||x.o===fo)&&(!fr||x.rg===fr)&&(!q||[x.n,x.r,x.o,x.p,x.b,x.m,...x.f].join(" ").toLowerCase().includes(q))).sort((a,b)=>b.d.localeCompare(a.d));
-$("stats").textContent=`표시 중: ${list.length} / ${D.length}건`;
-$("grid").classList.toggle("hidden",view!=="card");$("tbl").classList.toggle("hidden",view!=="tbl");
-$("grid").innerHTML=list.map(x=>`<div class="card${x.fav?" fav":""}" data-i="${x.i}"><div class="row"><div><span class="badge">${esc(x.o||"원산지 미입력")}</span> ${x.b?`<span class="badge b">${esc(x.b)}</span>`:""}</div><span class="date">${esc(x.d)}</span></div><div class="name">${x.fav?"⭐ ":""}${esc(x.n)}</div><div class="roaster">${esc(x.r)}${x.p?" · "+esc(x.p):""}</div><div class="tags">${x.f.map(t=>`<span class="tag">${esc(t)}</span>`).join("")||'<span class="date">향미 미입력</span>'}</div>${x.m?`<div class="memo">${esc(x.m)}</div>`:""}</div>`).join("");
-$("tbody").innerHTML=list.map(x=>`<tr class="${x.fav?"fav":""}" data-i="${x.i}"><td><b>${x.fav?"⭐ ":""}${esc(x.n)}</b></td><td>${esc(x.d)}</td><td>${esc(x.r)}</td><td>${esc(x.o||"-")}</td><td>${esc(x.p||"-")}</td><td>${esc(x.b||"-")}</td><td>${esc(x.f.join(", ")||"-")}</td></tr>`).join("");
+
+function render() {
+  if (loadErr) {
+    $("stats").textContent = "데이터를 불러오지 못했습니다.";
+    $("grid").classList.remove("hidden");
+    $("tbl").classList.add("hidden");
+    $("grid").innerHTML = '<div class="err">data.json 파일을 불러오는데 실패했습니다. 잠시 후 다시 시도해 주세요.</div>';
+    return;
+  }
+  updateResetVisibility();
+
+  const q = $("q").value.trim().toLowerCase();
+  const fo = $("fOri").value, fr = $("fRoa").value, fp = $("fProc").value, fb = $("fBrew").value, sortBy = $("fSort").value;
+
+  const list = D.filter(x =>
+    (!onlyFav || x.fav) &&
+    (!fo || x.o === fo) &&
+    (!fr || x.rg === fr) &&
+    (!fp || x.p === fp) &&
+    (!fb || x.b === fb) &&
+    (!activeTag || x.f.includes(activeTag)) &&
+    (!q || [x.n, x.rg, x.o, x.p, x.rt, x.b, x.m, ...x.f].join(" ").toLowerCase().includes(q))
+  ).sort((a, b) => {
+    if (sortBy === "fav" && a.fav !== b.fav) return a.fav ? -1 : 1;
+    if (sortBy === "score") {
+      const sa = a.sc ?? -1, sb = b.sc ?? -1;
+      if (sa !== sb) return sb - sa;
+    }
+    return b.d.localeCompare(a.d) || a.n.localeCompare(b.n, "ko");
+  });
+
+  $("stats").textContent = `표시 중: ${list.length} / ${D.length}건`;
+  $("tagHint").classList.toggle("hidden", !activeTag);
+  if (activeTag) $("tagHint").textContent = `향미 필터: #${activeTag} (다시 클릭 시 해제)`;
+
+  $("grid").classList.toggle("hidden", view !== "card");
+  $("tbl").classList.toggle("hidden", view !== "tbl");
+
+  if (!list.length) {
+    $("grid").innerHTML = '<div class="err">조건에 맞는 커피 기록이 없습니다. 필터를 완화하거나 초기화해 보세요.</div>';
+    $("tbody").innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:28px">조건에 맞는 커피 기록이 없습니다.</td></tr>';
+    return;
+  }
+
+  $("grid").innerHTML = list.map(x => `
+    <article class="card${x.fav ? " fav" : ""}" data-i="${x.i}">
+      <div class="row">
+        <div class="badges">
+          ${x.fav ? '<span class="badge fav-badge">★ 인생커피</span>' : ""}
+          <span class="badge${x.o ? "" : " muted"}">${esc(x.o || "원산지 미입력")}</span>
+          ${x.b ? `<span class="badge brew">${esc(x.b)}</span>` : ""}
+        </div>
+        <span class="date">${esc(x.d || "-")}</span>
+      </div>
+      <div class="name">${esc(x.n)}</div>
+      <div class="roaster">
+        <span>${esc(x.rg || "로스터리 미입력")}</span>
+        ${x.p ? `<span class="sep">·</span><span>${esc(x.p)}</span>` : ""}
+        ${x.rt ? `<span class="sep">·</span><span>${esc(x.rt)}</span>` : ""}
+        ${x.sc !== null ? `<span class="score-chip">${esc(x.sc)}점</span>` : ""}
+      </div>
+      <div class="tags">
+        ${x.f.length ? x.f.map(t => `<span class="tag${t === activeTag ? " selected" : ""}" data-tag="${esc(t)}">${esc(t)}</span>`).join("") : '<span class="date">향미 미입력</span>'}
+      </div>
+      ${x.m ? `<div class="card-footer"><div class="memo">${esc(x.m)}</div></div>` : ""}
+    </article>
+  `).join("");
+
+  $("tbody").innerHTML = list.map(x => `
+    <tr class="${x.fav ? "fav" : ""}" data-i="${x.i}">
+      <td class="td-name">${x.fav ? "★ " : ""}${esc(x.n)}</td>
+      <td class="td-num">${esc(x.d || "-")}</td>
+      <td>${esc(x.rg || "-")}</td>
+      <td>${esc(x.o || "-")}</td>
+      <td>${esc(x.p || "-")}</td>
+      <td>${esc(x.b || "-")}</td>
+      <td class="td-num">${x.sc !== null ? esc(x.sc) : "-"}</td>
+      <td>${esc(x.f.join(", ") || "-")}</td>
+    </tr>
+  `).join("");
 }
-function openM(i){const x=D[i];$("mName").textContent=(x.fav?"⭐ ":"")+x.n;$("mRoa").textContent=x.r||"-";
-$("mMeta").innerHTML=[["시음일",x.d],["원산지",x.o||"미입력"],["가공방식",x.p||"미입력"],["추출 방식",x.b||"미입력"]].map(k=>`<div><span>${k[0]}</span><b>${esc(k[1])}</b></div>`).join("");
-$("mTags").innerHTML=x.f.map(t=>`<span class="tag">${esc(t)}</span>`).join("")||'<span class="date">향미 미입력</span>';
-$("mMemo").textContent=x.m||"메모 없음";$("modal").classList.remove("hidden")}
-$("grid").onclick=$("tbody").onclick=e=>{const t=e.target.closest("[data-i]");if(t)openM(+t.dataset.i)};
-$("mClose").onclick=()=>$("modal").classList.add("hidden");
-$("modal").onclick=e=>{if(e.target.id==="modal")$("modal").classList.add("hidden")};
-$("q").oninput=$("fOri").onchange=$("fRoa").onchange=render;
-$("bCard").onclick=()=>{view="card";$("bCard").classList.add("active");$("bTbl").classList.remove("active");render()};
-$("bTbl").onclick=()=>{view="tbl";$("bTbl").classList.add("active");$("bCard").classList.remove("active");render()};
-$("stats").textContent="데이터를 불러오는 중...";
-const fmtKST=v=>{if(!v)return "";const dt=new Date(v);if(isNaN(dt.getTime()))return "";const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(dt),m=Object.fromEntries(p.map(x=>[x.type,x.value]));return `${m.year}.${m.month}.${m.day} ${m.hour==="24"?"00":m.hour}:${m.minute}`};fetch("data.json?t="+Date.now()).then(async r=>{if(!r.ok)throw new Error(r.status);return{d:await r.json(),lm:r.headers.get("Last-Modified")}}).then(({d,lm})=>{const raw=Array.isArray(d)?d:(Array.isArray(d?.notes)?d.notes:[]),upd=fmtKST((!Array.isArray(d)&&d?.updated_at)||lm);
-D=raw.map((x,i)=>({i,n:x.n||"",d:x.d||"",r:x.r||"",rg:(x.r||"").replace(/\s/g,"")==="유정1995"?"유정 1995":(x.r||""),o:x.o||"",p:x.p||"",b:x.b||"",f:Array.isArray(x.f)?x.f:(x.f?String(x.f).split(",").map(s=>s.trim()).filter(Boolean):[]),m:x.m||"",fav:Boolean(x.fav||x["인생커피"])}));
-const sub=document.querySelector("header .sub");if(sub)sub.textContent=`Notion 시음 기록 아카이브 (총 ${D.length}건)`+(upd?` · 최근 업데이트: ${upd}`:"");
-fill("fOri",D.map(x=>x.o));fill("fRoa",D.map(x=>x.rg));
-render();
-}).catch(()=>{loadErr=true;render()});
-</script></body></html>
+
+function openModal(i) {
+  const x = D[i];
+  if (!x) return;
+  $("mBadges").innerHTML = [
+    x.fav ? '<span class="badge fav-badge">★ 인생커피</span>' : "",
+    x.o ? `<span class="badge">${esc(x.o)}</span>` : "",
+    x.b ? `<span class="badge brew">${esc(x.b)}</span>` : ""
+  ].join("");
+  $("mName").textContent = x.n;
+  $("mRoa").textContent = [x.rg || "로스터리 미입력", x.rt].filter(Boolean).join(" · ");
+  $("mMeta").innerHTML = [
+    ["시음일", x.d || "미입력"],
+    ["원산지", x.o || "미입력"],
+    ["가공방식", x.p || "미입력"],
+    ["배전도", x.rt || "미입력"],
+    ["추출 방식", x.b || "미입력"],
+    ["총점", x.sc !== null ? `${x.sc}점` : "미입력"]
+  ].map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join("");
+
+  const meters = [["산미", x.ac], ["단맛", x.sw], ["바디감", x.bd]].filter(([,v]) => v !== null);
+  $("mProfile").classList.toggle("hidden", meters.length === 0);
+  if (meters.length) {
+    $("mProfile").innerHTML = meters.map(([label, v]) => {
+      const pct = Math.max(0, Math.min(100, (v / 5) * 100));
+      return `<div class="meter"><span>${label}</span><div class="track"><div class="fill" style="width:${pct}%"></div></div><b style="text-align:right">${esc(v)}/5</b></div>`;
+    }).join("");
+  }
+
+  $("mTags").innerHTML = x.f.length
+    ? x.f.map(t => `<span class="tag">${esc(t)}</span>`).join("")
+    : '<span class="date">향미 미입력</span>';
+  $("mMemo").textContent = x.m || "작성된 메모가 없습니다.";
+  $("modal").classList.remove("hidden");
+}
+
+function closeModal() { $("modal").classList.add("hidden"); }
+
+$("grid").onclick = e => {
+  const tagEl = e.target.closest("[data-tag]");
+  if (tagEl) {
+    e.stopPropagation();
+    const t = tagEl.dataset.tag;
+    activeTag = activeTag === t ? "" : t;
+    render();
+    return;
+  }
+  const card = e.target.closest("[data-i]");
+  if (card) openModal(+card.dataset.i);
+};
+$("tbody").onclick = e => {
+  const tr = e.target.closest("[data-i]");
+  if (tr) openModal(+tr.dataset.i);
+};
+$("mClose").onclick = closeModal;
+$("modal").onclick = e => { if (e.target.id === "modal") closeModal(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+$("q").oninput = $("fOri").onchange = $("fRoa").onchange = $("fProc").onchange = $("fBrew").onchange = $("fSort").onchange = render;
+$("bFav").onclick = () => {
+  onlyFav = !onlyFav;
+  $("bFav").classList.toggle("active", onlyFav);
+  render();
+};
+$("bReset").onclick = () => {
+  $("q").value = "";
+  $("fOri").value = "";
+  $("fRoa").value = "";
+  $("fProc").value = "";
+  $("fBrew").value = "";
+  $("fSort").value = "date";
+  onlyFav = false;
+  activeTag = "";
+  $("bFav").classList.remove("active");
+  render();
+};
+$("bCard").onclick = () => { view = "card"; $("bCard").classList.add("active"); $("bTbl").classList.remove("active"); render(); };
+$("bTbl").onclick = () => { view = "tbl"; $("bTbl").classList.add("active"); $("bCard").classList.remove("active"); render(); };
+
+fetch("data.json?t=" + Date.now())
+  .then(async r => {
+    if (!r.ok) throw new Error(r.status);
+    return { d: await r.json(), lm: r.headers.get("Last-Modified") };
+  })
+  .then(({ d, lm }) => {
+    const raw = Array.isArray(d) ? d : (Array.isArray(d?.notes) ? d.notes : []);
+    const upd = fmtKST((!Array.isArray(d) && d?.updated_at) || lm);
+    D = raw.map((x, i) => ({
+      i,
+      n: x.n || "",
+      d: x.d || "",
+      r: x.r || "",
+      rg: normRoaster(x.r),
+      o: x.o || "",
+      p: x.p || "",
+      rt: x.rt || "",
+      b: x.b || "",
+      f: Array.isArray(x.f) ? x.f : (x.f ? String(x.f).split(",").map(s => s.trim()).filter(Boolean) : []),
+      ac: numVal(x.ac),
+      sw: numVal(x.sw),
+      bd: numVal(x.bd),
+      sc: numVal(x.sc),
+      m: x.m || "",
+      fav: Boolean(x.fav || x["인생커피"])
+    }));
+
+    $("subText").innerHTML = `<span>Notion 시음 기록 아카이브</span>` + (upd ? `<span class="sync-pill"><i class="sync-dot"></i>최근 업데이트 ${esc(upd)}</span>` : "");
+    $("kTotal").textContent = `${D.length}건`;
+    $("kFav").textContent = `${D.filter(x => x.fav).length}건`;
+    $("kOri").textContent = `${new Set(D.map(x => x.o).filter(Boolean)).size}곳`;
+    $("kRoa").textContent = `${new Set(D.map(x => x.rg).filter(Boolean)).size}곳`;
+
+    fill("fOri", D.map(x => x.o));
+    fill("fRoa", D.map(x => x.rg));
+    fill("fProc", D.map(x => x.p));
+    fill("fBrew", D.map(x => x.b));
+    render();
+  })
+  .catch(() => {
+    loadErr = true;
+    $("subText").textContent = "Notion 시음 기록 아카이브";
+    render();
+  });
+</script>
+</body>
+</html>
