@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import json, os, urllib.request
 
 TOKEN = os.environ["NOTION_TOKEN"]
@@ -68,7 +69,7 @@ def main():
         })
     items.sort(key=lambda x: x["d"], reverse=True)
     with open("data.json", "w", encoding="utf-8") as f:
-        json.dump(items, f, ensure_ascii=False, indent=2)
+        json.dump({"updated_at": datetime.now(timezone.utc).isoformat(), "notes": items}, f, ensure_ascii=False, indent=2)
     print(f"Synced {len(items)} notes to data.json")
 
 if __name__ == "__main__":
