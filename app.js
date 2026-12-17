@@ -59,15 +59,18 @@ function normalize(x, i) {
   const b = String(x.b || "");
   const f = Array.isArray(x.f) ? x.f.map(String) : (x.f ? String(x.f).split(",").map(s => s.trim()).filter(Boolean) : []);
   const m = String(x.m || "");
+  const cm = Array.isArray(x.cm)
+    ? x.cm.map(c => typeof c === "string" ? { t: c, d: "" } : { t: String(c?.t || ""), d: String(c?.d || "") }).filter(c => c.t)
+    : [];
   return {
-    i, n, d, rg, o, p, rt, b, f, m,
+    i, n, d, rg, o, p, rt, b, f, m, cm,
     ac: numVal(x.ac),
     sw: numVal(x.sw),
     bd: numVal(x.bd),
     sc: numVal(x.sc),
     fav: Boolean(x.fav || x["인생커피"]),
-    // 검색할 때마다 문장을 다시 만들지 않도록 미리 합쳐 둔다
-    _search: [n, rg, o, p, rt, b, m, ...f].join(" ").toLowerCase()
+    // 검색할 때마다 문장을 다시 만들지 않도록 미리 합쳐 둔다 (댓글 내용 포함)
+    _search: [n, rg, o, p, rt, b, m, ...f, ...cm.map(c => c.t)].join(" ").toLowerCase()
   };
 }
 
@@ -130,6 +133,7 @@ function cardHTML(x) {
         ${x.p ? `<span class="sep">·</span><span>${esc(x.p)}</span>` : ""}
         ${x.rt ? `<span class="sep">·</span><span>${esc(x.rt)}</span>` : ""}
         ${x.sc !== null ? `<span class="score-chip">${esc(x.sc)}점</span>` : ""}
+        ${x.cm.length ? `<span class="comment-chip" title="Notion 댓글 ${x.cm.length}개">💬 ${x.cm.length}</span>` : ""}
       </div>
       <div class="tags">
         ${x.f.length ? x.f.map(t => tagBtn(t)).join("") : '<span class="date">향미 미입력</span>'}
@@ -240,6 +244,16 @@ function openModal(i) {
 
   $("mTags").innerHTML = x.f.length ? x.f.map(t => tagBtn(t)).join("") : '<span class="date">향미 미입력</span>';
   $("mMemo").textContent = x.m || "작성된 메모가 없습니다.";
+
+  const hasComments = x.cm.length > 0;
+  $("mCommentsWrap").classList.toggle("hidden", !hasComments);
+  if (hasComments) {
+    $("mCommentsTitle").textContent = `댓글 (${x.cm.length})`;
+    $("mComments").innerHTML = x.cm.map(c => {
+      const when = fmtKST(c.d);
+      return `<div class="comment-item">${when ? `<div class="comment-time">${esc(when)}</div>` : ""}<div class="comment-body">${esc(c.t)}</div></div>`;
+    }).join("");
+  }
 
   $("modal").classList.remove("hidden");
   document.body.classList.add("modal-open"); // 뒤쪽 화면이 스크롤되지 않게

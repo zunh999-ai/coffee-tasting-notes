@@ -10,6 +10,7 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 OUTPUT_FILE = "data.json"
@@ -84,17 +85,23 @@ def norm_roaster(name):
     return ROASTER_ALIASES.get(name.replace(" ", ""), name)
 
 
-def notion_request(body, retries=3):
+_comments_forbidden = False
+
+
+def notion_request(path, body=None, method="POST", retries=3, allow_forbidden=False):
     """Notion API 호출. 일시적인 오류(429, 5xx)는 잠시 후 다시 시도한다."""
+    data_bytes = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {
+        "Authorization": f"Bearer {TOKEN}",
+        "Notion-Version": NOTION_VERSION,
+    }
+    if data_bytes is not None:
+        headers["Content-Type"] = "application/json"
     req = urllib.request.Request(
-        f"https://api.notion.com/v1/databases/{DB_ID}/query",
-        data=json.dumps(body).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {TOKEN}",
-            "Notion-Version": NOTION_VERSION,
-            "Content-Type": "application/json",
-        },
-        method="POST",
+        f"https://api.notion.com/v1/{path.lstrip('/')}",
+        data=data_bytes,
+        headers=headers,
+        method=method,
     )
     for attempt in range(1, retries + 1):
         try:
@@ -102,6 +109,8 @@ def notion_request(body, retries=3):
                 return json.loads(res.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", "replace")
+            if e.code == 403 and allow_forbidden:
+                return None
             if e.code in (429, 500, 502, 503, 504) and attempt < retries:
                 wait = int(e.headers.get("Retry-After") or 2 ** attempt)
                 print(f"Notion API {e.code} 오류, {wait}초 후 재시도 ({attempt}/{retries})")
@@ -121,7 +130,7 @@ def fetch_all():
         body = {"page_size": 100}
         if cursor:
             body["start_cursor"] = cursor
-        data = notion_request(body)
+        data = notion_request(f"databases/{DB_ID}/query", body=body, method="POST")
         rows.extend(data.get("results", []))
         if not data.get("has_more"):
             break
@@ -129,7 +138,38 @@ def fetch_all():
     return rows
 
 
-def to_item(row):
+def fetch_comments(page_id):
+    """특정 노션 페이지에 달린 댓글 목록을 가져온다.
+
+    통합(Integration)에 '댓글 읽기(Read comments)' 권한이 없으면
+    전체 동기화를 멈추지 않고 경고만 남긴 뒤 빈 목록을 반환한다.
+    """
+    global _comments_forbidden
+    if not page_id or _comments_forbidden:
+        return []
+    comments, cursor = [], None
+    while True:
+        params = {"block_id": page_id, "page_size": 100}
+        if cursor:
+            params["start_cursor"] = cursor
+        qs = urllib.parse.urlencode(params)
+        data = notion_request(f"comments?{qs}", method="GET", allow_forbidden=True)
+        if data is None:
+            _comments_forbidden = True
+            print("[경고] Notion 통합에 '댓글 읽기(Read comments)' 권한이 없어 댓글을 건너뜁니다.")
+            return []
+        for c in data.get("results", []):
+            text = "".join(x.get("plain_text", "") for x in c.get("rich_text", [])).strip()
+            if text:
+                comments.append({"t": text, "d": c.get("created_time", "")})
+        if not data.get("has_more"):
+            break
+        cursor = data.get("next_cursor")
+    comments.sort(key=lambda x: x["d"])
+    return comments
+
+
+def to_item(row, comments=None):
     pr = row.get("properties", {})
     return {
         "n": prop_text(pr.get("원두명")),
@@ -146,6 +186,7 @@ def to_item(row):
         "sc": prop_number(pr.get("총점")),
         "m": prop_text(pr.get("메모")),
         "fav": prop_bool(pr.get("인생커피")),
+        "cm": comments if comments is not None else [],
     }
 
 
@@ -179,9 +220,15 @@ def check_schema(rows):
         print(f"[경고] Notion 에서 찾을 수 없는 속성: {missing_optional} (해당 값은 빈 칸으로 저장됨)")
 
 
-def build_items(rows):
-    items = [to_item(r) for r in rows]
-    items = [x for x in items if x["n"]]  # 이름 없는 빈 행 제외
+def build_items(rows, fetch_comments_fn=None):
+    items = []
+    for r in rows:
+        item = to_item(r)
+        if not item["n"]:  # 이름 없는 빈 행 제외
+            continue
+        if fetch_comments_fn and r.get("id"):
+            item["cm"] = fetch_comments_fn(r["id"])
+        items.append(item)
     # 최신 시음일 순, 같은 날이면 이름 순 (항상 같은 순서가 되도록)
     items.sort(key=lambda x: x["n"])
     items.sort(key=lambda x: x["d"], reverse=True)
@@ -194,7 +241,7 @@ def main():
 
     rows = fetch_all()
     check_schema(rows)
-    items = build_items(rows)
+    items = build_items(rows, fetch_comments_fn=fetch_comments)
 
     prev = load_previous()
     # 안전장치: 기존 기록이 있는데 갑자기 0건이 되면 실수(권한 해제 등)일 가능성이 높으므로 덮어쓰지 않는다

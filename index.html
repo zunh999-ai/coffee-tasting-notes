@@ -6,7 +6,7 @@
 <meta name="description" content="Notion에 기록한 커피 시음 노트를 모아 보는 페이지">
 <title>커피 테스팅 노트 · Coffee Tasting Journal</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>☕</text></svg>">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header>
@@ -90,6 +90,10 @@
     <div class="tags" id="mTags"></div>
     <div class="modal-label">메모</div>
     <p class="modal-memo" id="mMemo"></p>
+    <div id="mCommentsWrap" class="hidden">
+      <div class="modal-label" id="mCommentsTitle">댓글</div>
+      <div class="comments-list" id="mComments"></div>
+    </div>
     <button class="close" id="mClose" type="button">닫기</button>
   </div>
 </div>
@@ -98,6 +102,6 @@
   데이터 출처: <a href="https://boiled-squid-75e.notion.site/438357285452806aa3fedeb3841e127d?v=43835728545280a79e14000c89f20ec2" target="_blank" rel="noopener">원본 Notion 데이터베이스</a> · 30분 주기 자동 동기화
 </footer>
 
-<script src="app.js?v=2" defer></script>
+<script src="app.js?v=3" defer></script>
 </body>
 </html>

@@ -8,8 +8,9 @@ import sync_notion as s
 
 
 def make_row(name="테스트 원두", date="2026-12-17", roaster="유정1995",
-             flavors=None, score=4.0, acidity=3.5, fav=True):
+             flavors=None, score=4.0, acidity=3.5, fav=True, row_id="page-1"):
     return {
+        "id": row_id,
         "properties": {
             "원두명": {"type": "title", "title": [{"plain_text": name}] if name else []},
             "시음일": {"type": "date", "date": {"start": date} if date else None},
@@ -58,15 +59,35 @@ class TestSyncNotion(unittest.TestCase):
         with self.assertRaises(SystemExit):
             s.check_schema(bad_rows)
 
+    def test_build_items_includes_comments_and_handles_forbidden(self):
+        # 댓글 수집 함수가 넘겨준 댓글이 결과에 포함되는지 확인
+        rows = [make_row(name="댓글 원두", row_id="p-1")]
+        items = s.build_items(rows, fetch_comments_fn=lambda pid: [{"t": f"{pid} 첫 댓글", "d": "2026-12-17T01:00:00Z"}])
+        self.assertEqual(items[0]["cm"], [{"t": "p-1 첫 댓글", "d": "2026-12-17T01:00:00Z"}])
+
+        # 댓글 읽기 권한이 없어 403(None)이 돌아와도 오류가 나지 않고 빈 목록을 반환하는지 확인
+        orig_req = s.notion_request
+        orig_flag = s._comments_forbidden
+        try:
+            s._comments_forbidden = False
+            s.notion_request = lambda *a, **kw: None
+            self.assertEqual(s.fetch_comments("p-1"), [])
+            self.assertTrue(s._comments_forbidden)
+        finally:
+            s.notion_request = orig_req
+            s._comments_forbidden = orig_flag
+
     def test_main_skips_write_when_unchanged_and_blocks_empty_overwrite(self):
         orig_cwd = os.getcwd()
         orig_token = s.TOKEN
         orig_fetch = s.fetch_all
+        orig_comments = s.fetch_comments
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 os.chdir(tmp)
                 s.TOKEN = "test-token"
                 s.fetch_all = lambda: [make_row()]
+                s.fetch_comments = lambda pid: []
 
                 # 1회차: 새 파일 저장
                 s.main()
@@ -91,6 +112,7 @@ class TestSyncNotion(unittest.TestCase):
             os.chdir(orig_cwd)
             s.TOKEN = orig_token
             s.fetch_all = orig_fetch
+            s.fetch_comments = orig_comments
 
 
 if __name__ == "__main__":
