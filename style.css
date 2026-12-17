@@ -18,7 +18,7 @@
 }
 *{box-sizing:border-box;margin:0;padding:0}
 body{
-  font-family:'Apple SD Gothic Neo','Pretendard','Noto Sans KR',system-ui,-apple-system,sans-serif;
+  font-family:system-ui,-apple-system,'Noto Sans KR',sans-serif;
   background:radial-gradient(circle at 12% 0%,#FCF8F2 0%,var(--bg) 52%,#EFE7DA 100%);
   color:var(--ink);
   line-height:1.55;
