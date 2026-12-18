@@ -4,10 +4,13 @@
 - 내용이 실제로 바뀌었을 때만 updated_at 을 갱신해, 불필요한 커밋이 생기지 않게 한다.
 """
 from datetime import datetime, timezone
+import io
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -183,12 +186,14 @@ def extract_file_url(obj):
     return "", False
 
 
-def guess_ext(url, content_type=""):
+def guess_ext(url, content_type="", data=b""):
     path = urllib.parse.urlparse(url).path.lower()
     for ext in IMAGE_EXTS:
         if path.endswith(ext):
             return ".jpg" if ext == ".jpeg" else ext
     ct = content_type.lower()
+    if "heic" in ct or "heif" in ct or is_heic_bytes(data):
+        return ".heic"
     if "png" in ct:
         return ".png"
     if "webp" in ct:
@@ -198,22 +203,103 @@ def guess_ext(url, content_type=""):
     return ".jpg"
 
 
+def is_heic_bytes(data):
+    """파일 앞부분(ftyp)으로 HEIC/HEIF 포맷인지 확인한다."""
+    if len(data) < 12 or data[4:8] != b"ftyp":
+        return False
+    brand = data[8:12].lower()
+    return brand in (b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"hevm", b"hevs", b"mif1", b"msf1")
+
+
+def convert_heic_to_jpeg(raw_bytes):
+    """HEIC/HEIF 바이트를 브라우저가 읽을 수 있는 JPEG 바이트로 변환한다."""
+    try:
+        from PIL import Image, ImageOps
+        import pillow_heif
+        pillow_heif.register_heif_opener()
+        with Image.open(io.BytesIO(raw_bytes)) as im:
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            buf = io.BytesIO()
+            im.save(buf, format="JPEG", quality=88, optimize=True)
+            return buf.getvalue()
+    except ImportError:
+        pass
+    except Exception as e:
+        print(f"[경고] pillow-heif 변환 실패: {e}")
+
+    # macOS sips 또는 heif-convert CLI 폴백
+    for tool in ("sips", "heif-convert"):
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                src = os.path.join(tmp, "in.heic")
+                dst = os.path.join(tmp, "out.jpg")
+                with open(src, "wb") as f:
+                    f.write(raw_bytes)
+                cmd = (["sips", "-s", "format", "jpeg", src, "--out", dst]
+                       if tool == "sips" else ["heif-convert", src, dst])
+                res = subprocess.run(cmd, capture_output=True, check=False)
+                if res.returncode == 0 and os.path.exists(dst) and os.path.getsize(dst) > 0:
+                    with open(dst, "rb") as f:
+                        return f.read()
+        except FileNotFoundError:
+            continue
+    return None
+
+
+def safe_page_key(page_id):
+    """한글·공백·하이픈 없는 영문/숫자 32자리 안전 파일명 키를 만든다."""
+    cleaned = re.sub(r"[^a-zA-Z0-9]", "", page_id or "")
+    return cleaned or "item"
+
+
 def save_image(url, page_id, idx):
-    """Notion 내부 호스팅 이미지는 1시간 뒤 만료되므로 images/ 폴더에 저장해 고정 경로를 쓴다."""
+    """Notion 내부 호스팅 이미지는 1시간 뒤 만료되므로 images/ 폴더에 저장해 상대 경로를 쓴다."""
     if not url:
         return ""
-    clean_id = (page_id or "item").replace("-", "")[:12]
+    clean_id = safe_page_key(page_id)
     os.makedirs(IMAGES_DIR, exist_ok=True)
-    # 이미 받아둔 파일이 있으면 그대로 재사용해 불필요한 다운로드·커밋을 막는다
-    for ext in IMAGE_EXTS:
+    web_exts = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif")
+
+    # 이미 받아둔 웹 호환 파일이 정상 크기(>0)로 있으면 재사용한다
+    for ext in web_exts:
         existing = os.path.join(IMAGES_DIR, f"{clean_id}_{idx}{ext}")
-        if os.path.exists(existing) and os.path.getsize(existing) > 0:
-            return f"{IMAGES_DIR}/{clean_id}_{idx}{ext}"
+        if os.path.exists(existing):
+            if os.path.getsize(existing) > 0:
+                return f"{IMAGES_DIR}/{clean_id}_{idx}{ext}"
+            os.remove(existing)  # 0바이트 깨진 파일은 삭제 후 다시 받는다
+
+    # 기존에 .heic/.heif 로 남아 있던 파일이 있으면 JPEG 변환을 시도한다
+    for hext in (".heic", ".heif"):
+        old_heic = os.path.join(IMAGES_DIR, f"{clean_id}_{idx}{hext}")
+        if os.path.exists(old_heic):
+            if os.path.getsize(old_heic) > 0:
+                with open(old_heic, "rb") as f:
+                    jpg = convert_heic_to_jpeg(f.read())
+                if jpg:
+                    rel = f"{IMAGES_DIR}/{clean_id}_{idx}.jpg"
+                    with open(rel, "wb") as f:
+                        f.write(jpg)
+                    os.remove(old_heic)
+                    return rel
+            else:
+                os.remove(old_heic)
+
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "coffee-tasting-notes-sync"})
         with urllib.request.urlopen(req, timeout=30) as res:
             data = res.read()
-            ext = guess_ext(url, res.headers.get("Content-Type", ""))
+            ct = res.headers.get("Content-Type", "")
+        if not data:
+            print(f"[경고] 0바이트 이미지 응답 ({page_id})")
+            return ""
+        ext = guess_ext(url, ct, data)
+        if ext in (".heic", ".heif"):
+            jpg = convert_heic_to_jpeg(data)
+            if jpg:
+                data = jpg
+                ext = ".jpg"
+            else:
+                print(f"[경고] HEIC/HEIF 변환 도구가 없어 원본 그대로 저장합니다 ({page_id}): {clean_id}_{idx}{ext}")
         rel = f"{IMAGES_DIR}/{clean_id}_{idx}{ext}"
         tmp = rel + ".tmp"
         with open(tmp, "wb") as f:
@@ -225,9 +311,13 @@ def save_image(url, page_id, idx):
         return ""
 
 
-def fetch_block_images(page_id):
-    """페이지 본문 안에 직접 넣은 이미지 블록을 가져온다."""
-    if not page_id:
+_blocks_forbidden = False
+
+
+def fetch_block_images(page_id, _depth=0):
+    """페이지 본문(단·토글·콜아웃 등 중첩 블록 포함) 안에 있는 image 블록을 모두 가져온다."""
+    global _blocks_forbidden
+    if not page_id or _blocks_forbidden or _depth > 4:
         return []
     urls, cursor = [], None
     while True:
@@ -236,13 +326,17 @@ def fetch_block_images(page_id):
             params["start_cursor"] = cursor
         qs = urllib.parse.urlencode(params)
         data = notion_request(f"blocks/{page_id}/children?{qs}", method="GET", allow_forbidden=True)
-        if not data:
-            break
+        if data is None:
+            _blocks_forbidden = True
+            print("[경고] Notion 통합에 본문 블록 읽기 권한이 없어 본문 이미지를 건너뜁니다.")
+            return []
         for blk in data.get("results", []):
             if blk.get("type") == "image":
                 u, is_notion = extract_file_url(blk.get("image"))
                 if u:
                     urls.append((u, is_notion))
+            elif blk.get("has_children") and blk.get("id"):
+                urls.extend(fetch_block_images(blk["id"], _depth + 1))
         if not data.get("has_more"):
             break
         cursor = data.get("next_cursor")
@@ -250,15 +344,21 @@ def fetch_block_images(page_id):
 
 
 def collect_images(row, fetch_blocks_fn=None, save_fn=save_image):
-    """속성(파일과 미디어) · 커버 · 본문 이미지 블록에서 사진을 모은다."""
+    """DB 사진 속성(Files & media / URL) → 페이지 커버 → 페이지 본문 image 블록 순으로 모은다."""
     raw = []
     pr = row.get("properties", {})
     for prop in pr.values():
-        if isinstance(prop, dict) and prop.get("type") == "files":
+        if not isinstance(prop, dict):
+            continue
+        if prop.get("type") == "files":
             for fobj in prop.get("files", []):
                 u, is_notion = extract_file_url(fobj)
                 if u:
                     raw.append((u, is_notion))
+        elif prop.get("type") == "url":
+            u = (prop.get("url") or "").strip()
+            if u and any(urllib.parse.urlparse(u).path.lower().endswith(e) for e in IMAGE_EXTS):
+                raw.append((u, False))
     cu, c_notion = extract_file_url(row.get("cover"))
     if cu:
         raw.append((cu, c_notion))
@@ -390,6 +490,17 @@ def build_items(rows, fetch_comments_fn=None, fetch_blocks_fn=None, save_img_fn=
     return items
 
 
+def cleanup_orphan_images(items):
+    """더 이상 data.json 에서 쓰지 않는 images/ 내 오래된·고아 파일을 정리한다."""
+    if not os.path.isdir(IMAGES_DIR):
+        return
+    used = {os.path.normpath(p) for item in items for p in item.get("img", []) if not p.startswith("http")}
+    for name in os.listdir(IMAGES_DIR):
+        rel = os.path.normpath(os.path.join(IMAGES_DIR, name))
+        if os.path.isfile(rel) and rel not in used:
+            os.remove(rel)
+
+
 def main():
     if not TOKEN:
         sys.exit("NOTION_TOKEN 환경변수가 설정되지 않았습니다.")
@@ -397,6 +508,7 @@ def main():
     rows = fetch_all()
     check_schema(rows)
     items = build_items(rows, fetch_comments_fn=fetch_comments, fetch_blocks_fn=fetch_block_images)
+    cleanup_orphan_images(items)
 
     prev = load_previous()
     # 안전장치: 기존 기록이 있는데 갑자기 0건이 되면 실수(권한 해제 등)일 가능성이 높으므로 덮어쓰지 않는다

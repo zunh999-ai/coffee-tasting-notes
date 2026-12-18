@@ -63,7 +63,9 @@ function normalize(x, i) {
   const cm = Array.isArray(x.cm)
     ? x.cm.map(c => typeof c === "string" ? { t: c, d: "" } : { t: String(c?.t || ""), d: String(c?.d || "") }).filter(c => c.t)
     : [];
-  const img = Array.isArray(x.img) ? x.img.map(String).filter(Boolean) : [];
+  const img = Array.isArray(x.img)
+    ? x.img.map(s => String(s || "").trim().replace(/^\/+/, "")).filter(Boolean)
+    : [];
   const bl = Array.isArray(x.bl)
     ? x.bl.map(b => ({ l: String(b?.l || ""), v: numVal(b?.v) })).filter(b => b.v !== null && b.v > 0)
     : [];
@@ -168,7 +170,7 @@ function cardHTML(x) {
 
 function rowHTML(x) {
   const thumb = x.img.length
-    ? `<button type="button" class="thumb-btn" data-zoom="${esc(x.img[0])}" data-alt="${esc(x.n)}" aria-label="${esc(x.n)} 사진 크게 보기"><img src="${esc(x.img[0])}" alt="${esc(x.n)}" loading="lazy">${x.img.length > 1 ? `<span class="thumb-more">+${x.img.length - 1}</span>` : ""}</button>`
+    ? `<button type="button" class="thumb-btn" data-zoom="${esc(x.img[0])}" data-alt="${esc(x.n)}" aria-label="${esc(x.n)} 사진 크게 보기"><img src="${esc(x.img[0])}" alt="${esc(x.n)}" data-title="${esc(x.n)}" data-src="${esc(x.img[0])}" loading="lazy">${x.img.length > 1 ? `<span class="thumb-more">+${x.img.length - 1}</span>` : ""}</button>`
     : '<span class="thumb-empty">-</span>';
   const bText = blendLabel(x);
   return `
@@ -291,7 +293,7 @@ function openModal(i) {
   if (hasPhotos) {
     $("mPhotosTitle").textContent = `사진 (${x.img.length})`;
     $("mPhotos").innerHTML = x.img.map((src, idx) =>
-      `<button type="button" class="photo-btn" data-zoom="${esc(src)}" data-alt="${esc(x.n)} 사진 ${idx + 1}" aria-label="${esc(x.n)} 사진 ${idx + 1} 크게 보기"><img src="${esc(src)}" alt="${esc(x.n)} 사진 ${idx + 1}" loading="lazy"></button>`
+      `<button type="button" class="photo-btn" data-zoom="${esc(src)}" data-alt="${esc(x.n)} 사진 ${idx + 1}" aria-label="${esc(x.n)} 사진 ${idx + 1} 크게 보기"><img src="${esc(src)}" alt="${esc(x.n)} 사진 ${idx + 1}" data-title="${esc(x.n)}" data-src="${esc(src)}" loading="lazy"></button>`
     ).join("");
   }
 
@@ -364,6 +366,27 @@ $("mPhotos").addEventListener("click", e => {
 });
 $("lbClose").onclick = closeLightbox;
 $("lightbox").onclick = e => { if (e.target.id === "lightbox") closeLightbox(); };
+
+// 이미지 로드 실패 시 깨진 아이콘이 그대로 남지 않게 가리고 콘솔에 원인을 남긴다
+document.addEventListener("error", e => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement)) return;
+  const src = img.dataset.src || img.getAttribute("src") || "";
+  const title = img.dataset.title || img.alt || "(항목 미상)";
+  console.warn("[이미지 로드 실패]", title, src);
+
+  if (img.id === "lbImg") { closeLightbox(); return; }
+  const thumbBtn = img.closest(".thumb-btn");
+  if (thumbBtn) {
+    thumbBtn.outerHTML = '<span class="thumb-empty" title="사진을 불러올 수 없습니다">-</span>';
+    return;
+  }
+  const photoBtn = img.closest(".photo-btn");
+  if (photoBtn) {
+    photoBtn.remove();
+    if (!$("mPhotos").children.length) $("mPhotosWrap").classList.add("hidden");
+  }
+}, true);
 
 $("mClose").onclick = $("mCloseTop").onclick = closeModal;
 $("modal").onclick = e => { if (e.target.id === "modal") closeModal(); };

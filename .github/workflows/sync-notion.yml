@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Install image conversion packages (HEIC -> JPEG)
+        run: python3 -m pip install --quiet pillow pillow-heif
       - name: Run sync script tests
         run: python3 -m unittest test_sync.py
       - name: Sync Notion DB to data.json
@@ -30,7 +32,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data.json
-          if [ -d images ]; then git add images; fi
+          if [ -d images ]; then git add -A images; fi
           if git diff --staged --quiet; then
             echo "변경 사항 없음"
             exit 0

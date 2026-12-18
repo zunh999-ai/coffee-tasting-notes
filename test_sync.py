@@ -78,7 +78,8 @@ class TestSyncNotion(unittest.TestCase):
             s._comments_forbidden = orig_flag
 
     def test_collect_images_from_props_cover_and_blocks(self):
-        row = make_row(name="사진 원두", row_id="p-img")
+        # 1) DB 속성(file + external) + cover(중복) + 본문 image 블록
+        row = make_row(name="사진 원두", row_id="43835728-5452-8000-aaaa-111111111111")
         row["properties"]["사진"] = {
             "type": "files",
             "files": [
@@ -90,12 +91,83 @@ class TestSyncNotion(unittest.TestCase):
         items = s.build_items(
             [row],
             fetch_blocks_fn=lambda pid: [("https://notion.so/block.webp", True)],
-            save_img_fn=lambda url, pid, idx: f"images/{pid}_{idx}.img",
+            save_img_fn=lambda url, pid, idx: f"images/{s.safe_page_key(pid)}_{idx}.jpg",
         )
+        imgs = items[0]["img"]
         self.assertEqual(
-            items[0]["img"],
-            ["images/p-img_0.img", "https://example.com/bean.jpg", "images/p-img_3.img"],
+            imgs,
+            [
+                "images/4383572854528000aaaa111111111111_0.jpg",
+                "https://example.com/bean.jpg",
+                "images/4383572854528000aaaa111111111111_3.jpg",
+            ],
         )
+        # 모든 경로가 '/' 로 시작하지 않는 상대 경로(또는 https:// 외부 URL)여야 함
+        for p in imgs:
+            self.assertFalse(p.startswith("/"))
+
+    def test_collect_images_from_cover_and_nested_blocks_without_prop(self):
+        # DB 속성에 사진이 없어도 cover + 중첩 본문 블록(column 등)에서 수집되는지 확인
+        row1 = make_row(name="본문 사진 1", row_id="43835728-5452-8000-aaaa-111111111111")
+        row2 = make_row(name="본문 사진 2", row_id="43835728-5452-8000-bbbb-222222222222")
+        row1["cover"] = {"type": "file", "file": {"url": "https://notion.so/cover1.jpg"}}
+
+        orig_req = s.notion_request
+        orig_flag = s._blocks_forbidden
+        try:
+            s._blocks_forbidden = False
+            def fake_req(path, **kw):
+                if path.startswith("blocks/43835728-5452-8000-aaaa-111111111111/children"):
+                    return {"results": [{"id": "col-1", "type": "column", "has_children": True}], "has_more": False}
+                if path.startswith("blocks/col-1/children"):
+                    return {"results": [{"type": "image", "image": {"type": "file", "file": {"url": "https://notion.so/nested.png"}}}], "has_more": False}
+                return {"results": [{"type": "image", "image": {"type": "external", "external": {"url": "https://example.com/ext.png"}}}], "has_more": False}
+            s.notion_request = fake_req
+
+            items = s.build_items(
+                [row1, row2],
+                fetch_blocks_fn=s.fetch_block_images,
+                save_img_fn=lambda url, pid, idx: f"images/{s.safe_page_key(pid)}_{idx}.jpg",
+            )
+            # 앞 12자리가 같아도 서로 다른 파일명으로 저장되어야 함
+            self.assertNotEqual(items[0]["img"][0], items[1]["img"][0])
+            by_name = {x["n"]: x["img"] for x in items}
+            self.assertEqual(
+                by_name["본문 사진 1"],
+                [
+                    "images/4383572854528000aaaa111111111111_0.jpg",
+                    "images/4383572854528000aaaa111111111111_1.jpg",
+                ],
+            )
+            self.assertEqual(by_name["본문 사진 2"], ["https://example.com/ext.png"])
+        finally:
+            s.notion_request = orig_req
+            s._blocks_forbidden = orig_flag
+
+    def test_save_image_replaces_zero_byte_file(self):
+        orig_cwd = os.getcwd()
+        orig_urlopen = s.urllib.request.urlopen
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                os.chdir(tmp)
+                os.makedirs(s.IMAGES_DIR, exist_ok=True)
+                pid = "43835728-5452-8000-cccc-333333333333"
+                broken = os.path.join(s.IMAGES_DIR, f"{s.safe_page_key(pid)}_0.jpg")
+                open(broken, "wb").close()  # 0바이트 깨진 파일
+
+                class FakeRes:
+                    headers = {"Content-Type": "image/jpeg"}
+                    def read(self): return b"\xff\xd8\xff\xe0valid-jpg"
+                    def __enter__(self): return self
+                    def __exit__(self, *a): pass
+
+                s.urllib.request.urlopen = lambda req, timeout=30: FakeRes()
+                rel = s.save_image("https://notion.so/x.jpg", pid, 0)
+                self.assertEqual(rel, f"images/{s.safe_page_key(pid)}_0.jpg")
+                self.assertGreater(os.path.getsize(rel), 0)
+        finally:
+            os.chdir(orig_cwd)
+            s.urllib.request.urlopen = orig_urlopen
 
     def test_collect_blend_ratios_and_labels(self):
         row = make_row(name="블렌드 테스트")
