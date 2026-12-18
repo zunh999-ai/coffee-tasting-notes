@@ -120,7 +120,11 @@ class TestSyncNotion(unittest.TestCase):
                 if path.startswith("blocks/43835728-5452-8000-aaaa-111111111111/children"):
                     return {"results": [{"id": "col-1", "type": "column", "has_children": True}], "has_more": False}
                 if path.startswith("blocks/col-1/children"):
-                    return {"results": [{"type": "image", "image": {"type": "file", "file": {"url": "https://notion.so/nested.png"}}}], "has_more": False}
+                    return {"results": [
+                        {"type": "image", "image": {"type": "file", "file": {"url": "https://notion.so/nested.png"}}},
+                        {"type": "file", "file": {"type": "file", "file": {"url": "https://notion.so/photo.heic"}}},
+                        {"type": "file", "file": {"type": "file", "file": {"url": "https://notion.so/doc.pdf"}}},
+                    ], "has_more": False}
                 return {"results": [{"type": "image", "image": {"type": "external", "external": {"url": "https://example.com/ext.png"}}}], "has_more": False}
             s.notion_request = fake_req
 
@@ -137,6 +141,7 @@ class TestSyncNotion(unittest.TestCase):
                 [
                     "images/4383572854528000aaaa111111111111_0.jpg",
                     "images/4383572854528000aaaa111111111111_1.jpg",
+                    "images/4383572854528000aaaa111111111111_2.jpg",
                 ],
             )
             self.assertEqual(by_name["본문 사진 2"], ["https://example.com/ext.png"])

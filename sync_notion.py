@@ -331,10 +331,18 @@ def fetch_block_images(page_id, _depth=0):
             print("[경고] Notion 통합에 본문 블록 읽기 권한이 없어 본문 이미지를 건너뜁니다.")
             return []
         for blk in data.get("results", []):
-            if blk.get("type") == "image":
+            bt = blk.get("type")
+            if bt == "image":
                 u, is_notion = extract_file_url(blk.get("image"))
                 if u:
                     urls.append((u, is_notion))
+            elif bt == "file":
+                # Mac 사진 앱 등에서 드래그해 올리면 image 대신 file 블록으로 들어가는 경우가 있다
+                u, is_notion = extract_file_url(blk.get("file"))
+                if u:
+                    path = urllib.parse.urlparse(u).path.lower()
+                    if any(path.endswith(e) for e in IMAGE_EXTS) or "." not in os.path.basename(path):
+                        urls.append((u, is_notion))
             elif blk.get("has_children") and blk.get("id"):
                 urls.extend(fetch_block_images(blk["id"], _depth + 1))
         if not data.get("has_more"):
