@@ -4,6 +4,7 @@
 - 내용이 실제로 바뀌었을 때만 updated_at 을 갱신해, 불필요한 커밋이 생기지 않게 한다.
 """
 from datetime import datetime, timezone
+import html
 import io
 import json
 import os
@@ -186,6 +187,52 @@ def extract_file_url(obj):
     return "", False
 
 
+def is_direct_image_url(url):
+    """URL 경로가 직접 이미지 파일 확장자로 끝나는지 확인한다."""
+    path = urllib.parse.urlparse(url or "").path.lower()
+    return any(path.endswith(ext) for ext in IMAGE_EXTS)
+
+
+def upgrade_google_photo_url(url):
+    """Google Photos lh3 이미지 URL의 썸네일 크기 제한을 고해상도(=w1600)로 바꾼다."""
+    if not url:
+        return ""
+    parsed = urllib.parse.urlparse(url)
+    if "googleusercontent.com" not in parsed.netloc.lower():
+        return url
+    base = re.sub(r"=[a-zA-Z0-9_-]+$", "", url)
+    return f"{base}=w1600"
+
+
+def extract_og_image(html_text, base_url=""):
+    """공유 페이지 HTML(Google Photos 등)에서 og:image / twitter:image URL을 추출한다."""
+    patterns = (
+        r'<meta[^>]+(?:property|name)=["\'](?:og:image|twitter:image)["\'][^>]+content=["\']([^"\']+)["\']',
+        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\'](?:og:image|twitter:image)["\']',
+    )
+    for pat in patterns:
+        m = re.search(pat, html_text, flags=re.IGNORECASE)
+        if m:
+            found = html.unescape(m.group(1)).strip()
+            if found:
+                found = urllib.parse.urljoin(base_url, found)
+                return upgrade_google_photo_url(found)
+    return ""
+
+
+def rewrite_share_url(url):
+    """Google Drive 공유 링크를 직접 다운로드 URL로 변환한다."""
+    m = re.search(r"drive\.google\.com/file/d/([a-zA-Z0-9_-]+)", url)
+    if m:
+        return f"https://drive.google.com/uc?export=download&id={m.group(1)}"
+    parsed = urllib.parse.urlparse(url)
+    if "drive.google.com" in parsed.netloc.lower():
+        qs = urllib.parse.parse_qs(parsed.query)
+        if "id" in qs and qs["id"]:
+            return f"https://drive.google.com/uc?export=download&id={qs['id'][0]}"
+    return url
+
+
 def guess_ext(url, content_type="", data=b""):
     path = urllib.parse.urlparse(url).path.lower()
     for ext in IMAGE_EXTS:
@@ -285,14 +332,32 @@ def save_image(url, page_id, idx):
                 os.remove(old_heic)
 
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "coffee-tasting-notes-sync"})
+        headers = {"User-Agent": "Mozilla/5.0 (compatible; coffee-tasting-notes-sync/1.0)"}
+        fetch_url = rewrite_share_url(url)
+        req = urllib.request.Request(fetch_url, headers=headers)
         with urllib.request.urlopen(req, timeout=30) as res:
             data = res.read()
             ct = res.headers.get("Content-Type", "")
+            final_url = res.geturl() if hasattr(res, "geturl") else fetch_url
         if not data:
             print(f"[경고] 0바이트 이미지 응답 ({page_id})")
             return ""
-        ext = guess_ext(url, ct, data)
+        # Google Photos 공유 링크 등 HTML 페이지가 돌아오면 og:image 에서 실제 이미지 URL을 꺼내 다시 받는다
+        if "text/html" in ct.lower() or data[:20].lstrip().lower().startswith((b"<!doctype", b"<html")):
+            html_text = data.decode("utf-8", "replace")
+            img_url = extract_og_image(html_text, final_url)
+            if not img_url:
+                print(f"[경고] 공유 링크에서 이미지를 찾을 수 없습니다 ({page_id}): {url}")
+                return ""
+            req2 = urllib.request.Request(img_url, headers=headers)
+            with urllib.request.urlopen(req2, timeout=30) as res2:
+                data = res2.read()
+                ct = res2.headers.get("Content-Type", "")
+                fetch_url = img_url
+            if not data or "text/html" in ct.lower() or data[:20].lstrip().lower().startswith((b"<!doctype", b"<html")):
+                print(f"[경고] 추출한 이미지 URL 응답이 올바르지 않습니다 ({page_id}): {img_url}")
+                return ""
+        ext = guess_ext(fetch_url, ct, data)
         if ext in (".heic", ".heif"):
             jpg = convert_heic_to_jpeg(data)
             if jpg:
@@ -376,7 +441,13 @@ def collect_images(row, fetch_blocks_fn=None, save_fn=save_image):
 
     result, seen = [], set()
     for idx, (u, is_notion) in enumerate(raw):
-        saved = save_fn(u, page_id, idx) if is_notion else u
+        if is_notion:
+            saved = save_fn(u, page_id, idx)
+        elif is_direct_image_url(u):
+            saved = u
+        else:
+            # Google Photos 등 공유 페이지 링크는 실제 이미지를 추출해 로컬 저장, 실패 시 원본 링크 유지
+            saved = save_fn(u, page_id, idx) or u
         if saved and saved not in seen:
             seen.add(saved)
             result.append(saved)

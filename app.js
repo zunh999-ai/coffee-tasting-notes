@@ -33,6 +33,8 @@ const normRoaster = r => {
 
 const VIEW_KEY = "coffee-notes:view";
 const FAV_BADGE = '<span class="badge fav-badge">★ 인생커피</span>';
+const isWebUrl = s => /^https?:\/\//i.test(s || "");
+const isShareLink = s => isWebUrl(s) && !/\.(jpe?g|png|webp|gif|avif|svg)(\?.*)?$/i.test(s) && /(photos\.app\.goo\.gl|photos\.google\.com|drive\.google\.com|icloud\.com\/photos)/i.test(s);
 const BLEND_COLORS = ["#A45526", "#C88A36", "#5E7B58", "#7A6A5C", "#B06A4B"];
 
 // 인앱 브라우저나 사생활 보호 모드에서도 오류가 나지 않도록 안전하게 저장소 사용
@@ -169,9 +171,15 @@ function cardHTML(x) {
 }
 
 function rowHTML(x) {
-  const thumb = x.img.length
-    ? `<button type="button" class="thumb-btn" data-zoom="${esc(x.img[0])}" data-alt="${esc(x.n)}" aria-label="${esc(x.n)} 사진 크게 보기"><img src="${esc(x.img[0])}" alt="${esc(x.n)}" data-title="${esc(x.n)}" data-src="${esc(x.img[0])}" loading="lazy">${x.img.length > 1 ? `<span class="thumb-more">+${x.img.length - 1}</span>` : ""}</button>`
-    : '<span class="thumb-empty">-</span>';
+  let thumb = '<span class="thumb-empty">-</span>';
+  if (x.img.length) {
+    const first = x.img[0];
+    if (isShareLink(first)) {
+      thumb = `<a class="thumb-link" href="${esc(first)}" target="_blank" rel="noopener noreferrer" title="외부 사진 링크 열기" aria-label="${esc(x.n)} 외부 사진 링크 열기">🔗${x.img.length > 1 ? `<span class="thumb-more">+${x.img.length - 1}</span>` : ""}</a>`;
+    } else {
+      thumb = `<button type="button" class="thumb-btn" data-zoom="${esc(first)}" data-alt="${esc(x.n)}" aria-label="${esc(x.n)} 사진 크게 보기"><img src="${esc(first)}" alt="${esc(x.n)}" data-title="${esc(x.n)}" data-src="${esc(first)}" loading="lazy">${x.img.length > 1 ? `<span class="thumb-more">+${x.img.length - 1}</span>` : ""}</button>`;
+    }
+  }
   const bText = blendLabel(x);
   return `
     <tr class="${x.fav ? "fav" : ""}" data-i="${x.i}" tabindex="0" aria-label="${esc(x.n)} 상세 보기">
@@ -293,7 +301,9 @@ function openModal(i) {
   if (hasPhotos) {
     $("mPhotosTitle").textContent = `사진 (${x.img.length})`;
     $("mPhotos").innerHTML = x.img.map((src, idx) =>
-      `<button type="button" class="photo-btn" data-zoom="${esc(src)}" data-alt="${esc(x.n)} 사진 ${idx + 1}" aria-label="${esc(x.n)} 사진 ${idx + 1} 크게 보기"><img src="${esc(src)}" alt="${esc(x.n)} 사진 ${idx + 1}" data-title="${esc(x.n)}" data-src="${esc(src)}" loading="lazy"></button>`
+      isShareLink(src)
+        ? `<a class="photo-link-btn" href="${esc(src)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(x.n)} 외부 사진 ${idx + 1} 열기"><span class="photo-link-ico">🔗</span><span>외부 사진 열기</span></a>`
+        : `<button type="button" class="photo-btn" data-zoom="${esc(src)}" data-alt="${esc(x.n)} 사진 ${idx + 1}" aria-label="${esc(x.n)} 사진 ${idx + 1} 크게 보기"><img src="${esc(src)}" alt="${esc(x.n)} 사진 ${idx + 1}" data-title="${esc(x.n)}" data-src="${esc(src)}" loading="lazy"></button>`
     ).join("");
   }
 
@@ -336,6 +346,7 @@ function closeLightbox() {
 
 /* ⑤ 이벤트 연결 ------------------------------------------------------- */
 function onListClick(e) {
+  if (e.target.closest("a")) return;
   const zoomEl = e.target.closest("[data-zoom]");
   if (zoomEl) { openLightbox(zoomEl.dataset.zoom, zoomEl.dataset.alt); return; }
   const tagEl = e.target.closest("[data-tag]");
@@ -378,13 +389,19 @@ document.addEventListener("error", e => {
   if (img.id === "lbImg") { closeLightbox(); return; }
   const thumbBtn = img.closest(".thumb-btn");
   if (thumbBtn) {
-    thumbBtn.outerHTML = '<span class="thumb-empty" title="사진을 불러올 수 없습니다">-</span>';
+    thumbBtn.outerHTML = isWebUrl(src)
+      ? `<a class="thumb-link" href="${esc(src)}" target="_blank" rel="noopener noreferrer" title="외부 사진 링크 열기">🔗</a>`
+      : '<span class="thumb-empty" title="사진을 불러올 수 없습니다">-</span>';
     return;
   }
   const photoBtn = img.closest(".photo-btn");
   if (photoBtn) {
-    photoBtn.remove();
-    if (!$("mPhotos").children.length) $("mPhotosWrap").classList.add("hidden");
+    if (isWebUrl(src)) {
+      photoBtn.outerHTML = `<a class="photo-link-btn" href="${esc(src)}" target="_blank" rel="noopener noreferrer"><span class="photo-link-ico">🔗</span><span>외부 사진 열기</span></a>`;
+    } else {
+      photoBtn.remove();
+      if (!$("mPhotos").children.length) $("mPhotosWrap").classList.add("hidden");
+    }
   }
 }, true);
 
