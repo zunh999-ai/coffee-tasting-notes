@@ -292,7 +292,7 @@ $("mTags").addEventListener("click", e => {
   closeModal();
   toggleTag(tagEl.dataset.tag);
 });
-$("mClose").onclick = closeModal;
+$("mClose").onclick = $("mCloseTop").onclick = closeModal;
 $("modal").onclick = e => { if (e.target.id === "modal") closeModal(); };
 document.addEventListener("keydown", e => {
   if ($("modal").classList.contains("hidden")) return;
