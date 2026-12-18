@@ -718,15 +718,15 @@ footer a:hover{text-decoration:underline}
   .card{padding:15px 16px;border-radius:14px;gap:8px}
   .card:hover{transform:none}
 
-  /* 좁은 화면에서는 표의 핵심 열(사진, 원두명, 시음일, 로스터리, 총점)만 표시 — 눌러서 상세 확인 */
+  /* 좁은 화면에서는 표의 핵심 열(원두명, 시음일, 로스터리, 총점, 사진)만 표시 — 눌러서 상세 확인 */
   table{min-width:0;font-size:.8rem}
   th,td{padding:10px 8px}
   .td-img{width:54px;padding:6px 6px!important}
   .thumb-btn,.thumb-empty{width:40px;height:40px;border-radius:8px}
+  th:nth-child(4),td:nth-child(4),
   th:nth-child(5),td:nth-child(5),
   th:nth-child(6),td:nth-child(6),
-  th:nth-child(7),td:nth-child(7),
-  th:nth-child(9),td:nth-child(9){display:none}
+  th:nth-child(8),td:nth-child(8){display:none}
 
   .modal{padding:10px;align-items:flex-end}
   .box{

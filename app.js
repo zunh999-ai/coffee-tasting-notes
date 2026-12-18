@@ -149,7 +149,6 @@ function rowHTML(x) {
     : '<span class="thumb-empty">-</span>';
   return `
     <tr class="${x.fav ? "fav" : ""}" data-i="${x.i}" tabindex="0" aria-label="${esc(x.n)} 상세 보기">
-      <td class="td-img">${thumb}</td>
       <td class="td-name">${x.fav ? "★ " : ""}${esc(x.n)}</td>
       <td class="td-num">${esc(x.d || "-")}</td>
       <td>${esc(x.rg || "-")}</td>
@@ -158,6 +157,7 @@ function rowHTML(x) {
       <td>${esc(x.b || "-")}</td>
       <td class="td-num">${x.sc !== null ? esc(x.sc) : "-"}</td>
       <td>${esc(x.f.join(", ") || "-")}</td>
+      <td class="td-img">${thumb}</td>
     </tr>`;
 }
 
