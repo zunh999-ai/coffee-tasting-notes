@@ -275,8 +275,53 @@ def collect_images(row, fetch_blocks_fn=None, save_fn=save_image):
     return result
 
 
+def collect_blend(pr):
+    """'비율 1..4' 같은 숫자 속성과 짝꿍 이름(원산지 1..4 등)을 묶어 블렌드 비율 목록을 만든다."""
+    numbered = []
+    for key, prop in pr.items():
+        m = re.fullmatch(r"비율\s*(\d+)", key.strip())
+        if not m:
+            continue
+        val = prop_number(prop)
+        if val is None or val <= 0:
+            continue
+        idx = int(m.group(1))
+        label = ""
+        for prefix in ("원산지", "원두", "구성", "국가", "나라", "품종"):
+            for cand in (f"{prefix} {idx}", f"{prefix}{idx}"):
+                if cand in pr:
+                    label = prop_text(pr[cand])
+                    if label:
+                        break
+            if label:
+                break
+        numbered.append((idx, label, val))
+
+    numbered.sort(key=lambda x: x[0])
+    blend = []
+    if numbered:
+        vals = [v for _, _, v in numbered]
+        # Notion '백분율(%)' 서식은 0.4 형태로 오므로 100을 곱해 퍼센트 숫자로 맞춘다
+        is_fraction = all(0 < v <= 1 for v in vals) and sum(vals) <= 1.01
+        for idx, label, val in numbered:
+            pct = round(val * 100, 2) if is_fraction else round(val, 2)
+            if float(pct).is_integer():
+                pct = int(pct)
+            blend.append({"l": label or f"구성 {idx}", "v": pct})
+
+    blend_text = ""
+    for cand in ("블렌드 비율", "원산지 비율", "블렌드", "비율"):
+        if cand in pr:
+            txt = prop_text(pr[cand])
+            if txt:
+                blend_text = txt
+                break
+    return blend, blend_text
+
+
 def to_item(row, comments=None, images=None):
     pr = row.get("properties", {})
+    blend, blend_text = collect_blend(pr)
     return {
         "n": prop_text(pr.get("원두명")),
         "d": prop_text(pr.get("시음일")),
@@ -292,6 +337,8 @@ def to_item(row, comments=None, images=None):
         "sc": prop_number(pr.get("총점")),
         "m": prop_text(pr.get("메모")),
         "fav": prop_bool(pr.get("인생커피")),
+        "bl": blend,
+        "blt": blend_text,
         "cm": comments if comments is not None else [],
         "img": images if images is not None else [],
     }

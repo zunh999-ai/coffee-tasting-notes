@@ -393,6 +393,35 @@ button.tag{font:inherit;font-size:.72rem;font-weight:500;line-height:inherit}
   padding:1px 7px;
   border-radius:99px;
 }
+.card-blend{
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  padding:8px 10px;
+  background:var(--bg);
+  border:1px solid rgba(232,226,215,.7);
+  border-radius:10px;
+}
+.blend-bar{
+  display:flex;
+  height:7px;
+  border-radius:99px;
+  overflow:hidden;
+  background:#E6DED1;
+  gap:1px;
+}
+.blend-seg{height:100%;min-width:4px}
+.blend-txt{
+  font-size:.74rem;
+  color:var(--ink-2);
+  line-height:1.4;
+}
+.td-sub{
+  display:block;
+  font-size:.72rem;
+  color:var(--muted);
+  margin-top:2px;
+}
 
 /* 표 보기 */
 .tbl-wrap{
@@ -545,6 +574,42 @@ tbody tr:last-child td{border-bottom:none}
   display:flex;
   flex-direction:column;
   gap:8px;
+}
+.blend-box{
+  background:var(--bg);
+  border:1px solid var(--border);
+  border-radius:13px;
+  padding:12px 14px;
+  margin-bottom:14px;
+  display:flex;
+  flex-direction:column;
+  gap:9px;
+}
+.blend-head{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  font-size:.74rem;
+  font-weight:700;
+  color:var(--muted);
+}
+.blend-sum{font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.blend-legend{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px 12px;
+  font-size:.8rem;
+  color:var(--ink);
+}
+.blend-leg-item{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+}
+.blend-dot{
+  width:8px;height:8px;
+  border-radius:50%;
+  flex-shrink:0;
 }
 .meter{display:grid;grid-template-columns:56px 1fr 34px;align-items:center;gap:10px;font-size:.78rem;color:var(--ink-2)}
 .track{height:6px;background:#E6DED1;border-radius:99px;overflow:hidden}

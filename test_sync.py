@@ -97,6 +97,25 @@ class TestSyncNotion(unittest.TestCase):
             ["images/p-img_0.img", "https://example.com/bean.jpg", "images/p-img_3.img"],
         )
 
+    def test_collect_blend_ratios_and_labels(self):
+        row = make_row(name="블렌드 테스트")
+        row["properties"]["원산지 2"] = {"type": "select", "select": {"name": "에티오피아"}}
+        row["properties"]["비율 2"] = {"type": "number", "number": 0.4}
+        row["properties"]["원산지 3"] = {"type": "select", "select": {"name": "콜롬비아"}}
+        row["properties"]["비율 3"] = {"type": "number", "number": 0.35}
+        row["properties"]["비율 4"] = {"type": "number", "number": 0.25}
+        row["properties"]["블렌드 비율"] = {"type": "formula", "formula": {"type": "string", "string": "100%"}}
+        item = s.to_item(row)
+        self.assertEqual(
+            item["bl"],
+            [
+                {"l": "에티오피아", "v": 40},
+                {"l": "콜롬비아", "v": 35},
+                {"l": "구성 4", "v": 25},
+            ],
+        )
+        self.assertEqual(item["blt"], "100%")
+
     def test_main_skips_write_when_unchanged_and_blocks_empty_overwrite(self):
         orig_cwd = os.getcwd()
         orig_token = s.TOKEN

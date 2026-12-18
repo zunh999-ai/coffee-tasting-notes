@@ -33,6 +33,7 @@ const normRoaster = r => {
 
 const VIEW_KEY = "coffee-notes:view";
 const FAV_BADGE = '<span class="badge fav-badge">★ 인생커피</span>';
+const BLEND_COLORS = ["#A45526", "#C88A36", "#5E7B58", "#7A6A5C", "#B06A4B"];
 
 // 인앱 브라우저나 사생활 보호 모드에서도 오류가 나지 않도록 안전하게 저장소 사용
 const readStorage = k => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -63,15 +64,19 @@ function normalize(x, i) {
     ? x.cm.map(c => typeof c === "string" ? { t: c, d: "" } : { t: String(c?.t || ""), d: String(c?.d || "") }).filter(c => c.t)
     : [];
   const img = Array.isArray(x.img) ? x.img.map(String).filter(Boolean) : [];
+  const bl = Array.isArray(x.bl)
+    ? x.bl.map(b => ({ l: String(b?.l || ""), v: numVal(b?.v) })).filter(b => b.v !== null && b.v > 0)
+    : [];
+  const blt = String(x.blt || "");
   return {
-    i, n, d, rg, o, p, rt, b, f, m, cm, img,
+    i, n, d, rg, o, p, rt, b, f, m, cm, img, bl, blt,
     ac: numVal(x.ac),
     sw: numVal(x.sw),
     bd: numVal(x.bd),
     sc: numVal(x.sc),
     fav: Boolean(x.fav || x["인생커피"]),
-    // 검색할 때마다 문장을 다시 만들지 않도록 미리 합쳐 둔다 (댓글 내용 포함)
-    _search: [n, rg, o, p, rt, b, m, ...f, ...cm.map(c => c.t)].join(" ").toLowerCase()
+    // 검색할 때마다 문장을 다시 만들지 않도록 미리 합쳐 둔다 (댓글 · 블렌드 포함)
+    _search: [n, rg, o, p, rt, b, m, blt, ...f, ...bl.map(x => `${x.l} ${x.v}%`), ...cm.map(c => c.t)].join(" ").toLowerCase()
   };
 }
 
@@ -117,7 +122,20 @@ function filterAndSort(f) {
 const tagBtn = (t, extra = "") =>
   `<button type="button" class="tag${t === state.activeTag ? " selected" : ""}${extra}" data-tag="${esc(t)}" aria-pressed="${t === state.activeTag}">${esc(t)}</button>`;
 
+const blendLabel = x => x.bl.length
+  ? x.bl.map(b => `${b.l} ${b.v}%`).join(" · ")
+  : x.blt;
+
+const blendBarHTML = (bl, total) => {
+  const denom = total > 0 ? total : 100;
+  return bl.map((b, idx) =>
+    `<span class="blend-seg" style="width:${(b.v / denom) * 100}%;background:${BLEND_COLORS[idx % BLEND_COLORS.length]}"></span>`
+  ).join("");
+};
+
 function cardHTML(x) {
+  const bText = blendLabel(x);
+  const bSum = x.bl.reduce((s, b) => s + b.v, 0);
   return `
     <article class="card${x.fav ? " fav" : ""}" data-i="${x.i}" tabindex="0" aria-label="${esc(x.n)} 상세 보기">
       <div class="row">
@@ -136,6 +154,11 @@ function cardHTML(x) {
         ${x.sc !== null ? `<span class="score-chip">${esc(x.sc)}점</span>` : ""}
         ${x.cm.length ? `<span class="comment-chip" title="Notion 댓글 ${x.cm.length}개">💬 ${x.cm.length}</span>` : ""}
       </div>
+      ${bText ? `
+      <div class="card-blend">
+        ${x.bl.length ? `<div class="blend-bar">${blendBarHTML(x.bl, bSum)}</div>` : ""}
+        <div class="blend-txt">${esc(bText)}</div>
+      </div>` : ""}
       <div class="tags">
         ${x.f.length ? x.f.map(t => tagBtn(t)).join("") : '<span class="date">향미 미입력</span>'}
       </div>
@@ -147,12 +170,13 @@ function rowHTML(x) {
   const thumb = x.img.length
     ? `<button type="button" class="thumb-btn" data-zoom="${esc(x.img[0])}" data-alt="${esc(x.n)}" aria-label="${esc(x.n)} 사진 크게 보기"><img src="${esc(x.img[0])}" alt="${esc(x.n)}" loading="lazy">${x.img.length > 1 ? `<span class="thumb-more">+${x.img.length - 1}</span>` : ""}</button>`
     : '<span class="thumb-empty">-</span>';
+  const bText = blendLabel(x);
   return `
     <tr class="${x.fav ? "fav" : ""}" data-i="${x.i}" tabindex="0" aria-label="${esc(x.n)} 상세 보기">
       <td class="td-name">${x.fav ? "★ " : ""}${esc(x.n)}</td>
       <td class="td-num">${esc(x.d || "-")}</td>
       <td>${esc(x.rg || "-")}</td>
-      <td>${esc(x.o || "-")}</td>
+      <td>${esc(x.o || "-")}${bText ? `<span class="td-sub">${esc(bText)}</span>` : ""}</td>
       <td>${esc(x.p || "-")}</td>
       <td>${esc(x.b || "-")}</td>
       <td class="td-num">${x.sc !== null ? esc(x.sc) : "-"}</td>
@@ -246,6 +270,18 @@ function openModal(i) {
     const pct = Math.max(0, Math.min(100, (v / 5) * 100));
     return `<div class="meter"><span>${label}</span><div class="track"><div class="fill" style="width:${pct}%"></div></div><b style="text-align:right">${esc(v)}/5</b></div>`;
   }).join("");
+
+  const hasBlend = x.bl.length > 0 || Boolean(x.blt);
+  $("mBlendWrap").classList.toggle("hidden", !hasBlend);
+  if (hasBlend) {
+    const bSum = Math.round(x.bl.reduce((s, b) => s + b.v, 0) * 100) / 100;
+    $("mBlendSum").textContent = x.bl.length ? `합계 ${bSum}%` : "";
+    $("mBlendBar").classList.toggle("hidden", x.bl.length === 0);
+    $("mBlendBar").innerHTML = x.bl.length ? blendBarHTML(x.bl, bSum) : "";
+    $("mBlendLegend").innerHTML = x.bl.length
+      ? x.bl.map((b, idx) => `<span class="blend-leg-item"><i class="blend-dot" style="background:${BLEND_COLORS[idx % BLEND_COLORS.length]}"></i><span>${esc(b.l)}</span><b>${esc(b.v)}%</b></span>`).join("")
+      : `<span class="blend-txt">${esc(x.blt)}</span>`;
+  }
 
   $("mTags").innerHTML = x.f.length ? x.f.map(t => tagBtn(t)).join("") : '<span class="date">향미 미입력</span>';
   $("mMemo").textContent = x.m || "작성된 메모가 없습니다.";

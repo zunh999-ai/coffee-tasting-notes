@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <header>
@@ -91,6 +91,11 @@
     </div>
     <div class="meta" id="mMeta"></div>
     <div id="mProfile" class="profile-box hidden"></div>
+    <div id="mBlendWrap" class="blend-box hidden">
+      <div class="blend-head"><span>블렌드 비율</span><span id="mBlendSum" class="blend-sum"></span></div>
+      <div class="blend-bar" id="mBlendBar"></div>
+      <div class="blend-legend" id="mBlendLegend"></div>
+    </div>
     <div class="modal-label">향미 노트 <small>(누르면 해당 향미로 필터)</small></div>
     <div class="tags" id="mTags"></div>
     <div class="modal-label">메모</div>
@@ -116,6 +121,6 @@
   <img id="lbImg" alt="">
 </div>
 
-<script src="app.js?v=6" defer></script>
+<script src="app.js?v=7" defer></script>
 </body>
 </html>
