@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header>
@@ -63,6 +63,7 @@
     <table>
       <thead>
         <tr>
+          <th>사진</th>
           <th>원두명</th>
           <th>시음일</th>
           <th>로스터리</th>
@@ -94,6 +95,10 @@
     <div class="tags" id="mTags"></div>
     <div class="modal-label">메모</div>
     <p class="modal-memo" id="mMemo"></p>
+    <div id="mPhotosWrap" class="hidden">
+      <div class="modal-label" id="mPhotosTitle">사진</div>
+      <div class="photos-grid" id="mPhotos"></div>
+    </div>
     <div id="mCommentsWrap" class="hidden">
       <div class="modal-label" id="mCommentsTitle">댓글</div>
       <div class="comments-list" id="mComments"></div>
@@ -106,6 +111,11 @@
   데이터 출처: <a href="https://boiled-squid-75e.notion.site/438357285452806aa3fedeb3841e127d?v=43835728545280a79e14000c89f20ec2" target="_blank" rel="noopener">원본 Notion 데이터베이스</a> · 30분 주기 자동 동기화
 </footer>
 
-<script src="app.js?v=4" defer></script>
+<div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="사진 크게 보기">
+  <button class="lightbox-x" id="lbClose" type="button" aria-label="사진 닫기">✕</button>
+  <img id="lbImg" alt="">
+</div>
+
+<script src="app.js?v=5" defer></script>
 </body>
 </html>

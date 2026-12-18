@@ -420,6 +420,43 @@ tbody tr.fav:hover td{background:#FFF5D6}
 tbody tr:last-child td{border-bottom:none}
 .td-name{font-weight:700;color:var(--ink)}
 .td-num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.td-img{width:64px;padding:8px 10px!important}
+.thumb-btn{
+  position:relative;
+  display:block;
+  width:46px;
+  height:46px;
+  padding:0;
+  border:1px solid var(--border);
+  border-radius:9px;
+  overflow:hidden;
+  background:var(--bg);
+  cursor:zoom-in;
+}
+.thumb-btn img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb-more{
+  position:absolute;
+  right:2px;bottom:2px;
+  background:rgba(30,25,22,.76);
+  color:#fff;
+  font-size:.64rem;
+  font-weight:700;
+  padding:1px 4px;
+  border-radius:5px;
+  line-height:1.2;
+}
+.thumb-empty{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:46px;
+  height:46px;
+  border-radius:9px;
+  background:var(--bg);
+  border:1px dashed var(--border);
+  color:var(--muted);
+  font-size:.75rem;
+}
 
 .err{
   grid-column:1/-1;
@@ -548,6 +585,53 @@ tbody tr:last-child td{border-bottom:none}
   white-space:pre-line;
   overflow-wrap:anywhere;
 }
+.photos-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(110px,1fr));
+  gap:8px;
+}
+.photo-btn{
+  padding:0;
+  border:1px solid var(--border);
+  border-radius:11px;
+  overflow:hidden;
+  aspect-ratio:1/1;
+  background:var(--bg);
+  cursor:zoom-in;
+}
+.photo-btn img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s ease}
+.photo-btn:hover img{transform:scale(1.04)}
+.lightbox{
+  position:fixed;
+  inset:0;
+  background:rgba(15,12,10,.86);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:20px;
+  z-index:80;
+  animation:modalFade .15s ease-out;
+}
+.lightbox img{
+  max-width:94vw;
+  max-height:88vh;
+  border-radius:12px;
+  box-shadow:0 20px 60px rgba(0,0,0,.5);
+  object-fit:contain;
+}
+.lightbox-x{
+  position:fixed;
+  top:16px;right:16px;
+  width:38px;height:38px;
+  border-radius:10px;
+  border:1px solid rgba(255,255,255,.25);
+  background:rgba(30,25,22,.72);
+  color:#fff;
+  font:inherit;
+  font-size:1rem;
+  cursor:pointer;
+}
+.lightbox-x:hover{background:rgba(30,25,22,.92)}
 .close{
   background:var(--ink);
   color:#fff;
@@ -634,13 +718,15 @@ footer a:hover{text-decoration:underline}
   .card{padding:15px 16px;border-radius:14px;gap:8px}
   .card:hover{transform:none}
 
-  /* 좁은 화면에서는 표의 핵심 열(원두명, 시음일, 로스터리, 총점)만 표시 — 눌러서 상세 확인 */
+  /* 좁은 화면에서는 표의 핵심 열(사진, 원두명, 시음일, 로스터리, 총점)만 표시 — 눌러서 상세 확인 */
   table{min-width:0;font-size:.8rem}
   th,td{padding:10px 8px}
-  th:nth-child(4),td:nth-child(4),
+  .td-img{width:54px;padding:6px 6px!important}
+  .thumb-btn,.thumb-empty{width:40px;height:40px;border-radius:8px}
   th:nth-child(5),td:nth-child(5),
   th:nth-child(6),td:nth-child(6),
-  th:nth-child(8),td:nth-child(8){display:none}
+  th:nth-child(7),td:nth-child(7),
+  th:nth-child(9),td:nth-child(9){display:none}
 
   .modal{padding:10px;align-items:flex-end}
   .box{

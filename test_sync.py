@@ -77,17 +77,39 @@ class TestSyncNotion(unittest.TestCase):
             s.notion_request = orig_req
             s._comments_forbidden = orig_flag
 
+    def test_collect_images_from_props_cover_and_blocks(self):
+        row = make_row(name="사진 원두", row_id="p-img")
+        row["properties"]["사진"] = {
+            "type": "files",
+            "files": [
+                {"type": "file", "file": {"url": "https://notion.so/temp1.png"}},
+                {"type": "external", "external": {"url": "https://example.com/bean.jpg"}},
+            ],
+        }
+        row["cover"] = {"type": "external", "external": {"url": "https://example.com/bean.jpg"}}  # 중복 URL
+        items = s.build_items(
+            [row],
+            fetch_blocks_fn=lambda pid: [("https://notion.so/block.webp", True)],
+            save_img_fn=lambda url, pid, idx: f"images/{pid}_{idx}.img",
+        )
+        self.assertEqual(
+            items[0]["img"],
+            ["images/p-img_0.img", "https://example.com/bean.jpg", "images/p-img_3.img"],
+        )
+
     def test_main_skips_write_when_unchanged_and_blocks_empty_overwrite(self):
         orig_cwd = os.getcwd()
         orig_token = s.TOKEN
         orig_fetch = s.fetch_all
         orig_comments = s.fetch_comments
+        orig_blocks = s.fetch_block_images
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 os.chdir(tmp)
                 s.TOKEN = "test-token"
                 s.fetch_all = lambda: [make_row()]
                 s.fetch_comments = lambda pid: []
+                s.fetch_block_images = lambda pid: []
 
                 # 1회차: 새 파일 저장
                 s.main()
@@ -113,6 +135,7 @@ class TestSyncNotion(unittest.TestCase):
             s.TOKEN = orig_token
             s.fetch_all = orig_fetch
             s.fetch_comments = orig_comments
+            s.fetch_block_images = orig_blocks
 
 
 if __name__ == "__main__":

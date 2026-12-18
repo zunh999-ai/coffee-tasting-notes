@@ -14,8 +14,10 @@ import urllib.parse
 import urllib.request
 
 OUTPUT_FILE = "data.json"
+IMAGES_DIR = "images"
 DEFAULT_DB_ID = "438357285452806aa3fedeb3841e127d"
 NOTION_VERSION = "2022-06-28"
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".heic"}
 
 # 같은 로스터리를 다르게 적은 경우 하나로 합친다 (공백을 뺀 이름 → 표시할 이름)
 ROASTER_ALIASES = {
@@ -169,7 +171,111 @@ def fetch_comments(page_id):
     return comments
 
 
-def to_item(row, comments=None):
+def extract_file_url(obj):
+    """Notion file / external 객체에서 (URL, 노션 내부 파일 여부)를 꺼낸다."""
+    if not isinstance(obj, dict):
+        return "", False
+    t = obj.get("type")
+    if t == "file":
+        return (obj.get("file") or {}).get("url", ""), True
+    if t == "external":
+        return (obj.get("external") or {}).get("url", ""), False
+    return "", False
+
+
+def guess_ext(url, content_type=""):
+    path = urllib.parse.urlparse(url).path.lower()
+    for ext in IMAGE_EXTS:
+        if path.endswith(ext):
+            return ".jpg" if ext == ".jpeg" else ext
+    ct = content_type.lower()
+    if "png" in ct:
+        return ".png"
+    if "webp" in ct:
+        return ".webp"
+    if "gif" in ct:
+        return ".gif"
+    return ".jpg"
+
+
+def save_image(url, page_id, idx):
+    """Notion 내부 호스팅 이미지는 1시간 뒤 만료되므로 images/ 폴더에 저장해 고정 경로를 쓴다."""
+    if not url:
+        return ""
+    clean_id = (page_id or "item").replace("-", "")[:12]
+    os.makedirs(IMAGES_DIR, exist_ok=True)
+    # 이미 받아둔 파일이 있으면 그대로 재사용해 불필요한 다운로드·커밋을 막는다
+    for ext in IMAGE_EXTS:
+        existing = os.path.join(IMAGES_DIR, f"{clean_id}_{idx}{ext}")
+        if os.path.exists(existing) and os.path.getsize(existing) > 0:
+            return f"{IMAGES_DIR}/{clean_id}_{idx}{ext}"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "coffee-tasting-notes-sync"})
+        with urllib.request.urlopen(req, timeout=30) as res:
+            data = res.read()
+            ext = guess_ext(url, res.headers.get("Content-Type", ""))
+        rel = f"{IMAGES_DIR}/{clean_id}_{idx}{ext}"
+        tmp = rel + ".tmp"
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, rel)
+        return rel
+    except Exception as e:
+        print(f"[경고] 이미지 저장 실패 ({page_id}): {e}")
+        return ""
+
+
+def fetch_block_images(page_id):
+    """페이지 본문 안에 직접 넣은 이미지 블록을 가져온다."""
+    if not page_id:
+        return []
+    urls, cursor = [], None
+    while True:
+        params = {"page_size": 100}
+        if cursor:
+            params["start_cursor"] = cursor
+        qs = urllib.parse.urlencode(params)
+        data = notion_request(f"blocks/{page_id}/children?{qs}", method="GET", allow_forbidden=True)
+        if not data:
+            break
+        for blk in data.get("results", []):
+            if blk.get("type") == "image":
+                u, is_notion = extract_file_url(blk.get("image"))
+                if u:
+                    urls.append((u, is_notion))
+        if not data.get("has_more"):
+            break
+        cursor = data.get("next_cursor")
+    return urls
+
+
+def collect_images(row, fetch_blocks_fn=None, save_fn=save_image):
+    """속성(파일과 미디어) · 커버 · 본문 이미지 블록에서 사진을 모은다."""
+    raw = []
+    pr = row.get("properties", {})
+    for prop in pr.values():
+        if isinstance(prop, dict) and prop.get("type") == "files":
+            for fobj in prop.get("files", []):
+                u, is_notion = extract_file_url(fobj)
+                if u:
+                    raw.append((u, is_notion))
+    cu, c_notion = extract_file_url(row.get("cover"))
+    if cu:
+        raw.append((cu, c_notion))
+    page_id = row.get("id", "")
+    if fetch_blocks_fn and page_id:
+        raw.extend(fetch_blocks_fn(page_id))
+
+    result, seen = [], set()
+    for idx, (u, is_notion) in enumerate(raw):
+        saved = save_fn(u, page_id, idx) if is_notion else u
+        if saved and saved not in seen:
+            seen.add(saved)
+            result.append(saved)
+    return result
+
+
+def to_item(row, comments=None, images=None):
     pr = row.get("properties", {})
     return {
         "n": prop_text(pr.get("원두명")),
@@ -187,6 +293,7 @@ def to_item(row, comments=None):
         "m": prop_text(pr.get("메모")),
         "fav": prop_bool(pr.get("인생커피")),
         "cm": comments if comments is not None else [],
+        "img": images if images is not None else [],
     }
 
 
@@ -220,7 +327,7 @@ def check_schema(rows):
         print(f"[경고] Notion 에서 찾을 수 없는 속성: {missing_optional} (해당 값은 빈 칸으로 저장됨)")
 
 
-def build_items(rows, fetch_comments_fn=None):
+def build_items(rows, fetch_comments_fn=None, fetch_blocks_fn=None, save_img_fn=save_image):
     items = []
     for r in rows:
         item = to_item(r)
@@ -228,6 +335,7 @@ def build_items(rows, fetch_comments_fn=None):
             continue
         if fetch_comments_fn and r.get("id"):
             item["cm"] = fetch_comments_fn(r["id"])
+        item["img"] = collect_images(r, fetch_blocks_fn=fetch_blocks_fn, save_fn=save_img_fn)
         items.append(item)
     # 최신 시음일 순, 같은 날이면 이름 순 (항상 같은 순서가 되도록)
     items.sort(key=lambda x: x["n"])
@@ -241,7 +349,7 @@ def main():
 
     rows = fetch_all()
     check_schema(rows)
-    items = build_items(rows, fetch_comments_fn=fetch_comments)
+    items = build_items(rows, fetch_comments_fn=fetch_comments, fetch_blocks_fn=fetch_block_images)
 
     prev = load_previous()
     # 안전장치: 기존 기록이 있는데 갑자기 0건이 되면 실수(권한 해제 등)일 가능성이 높으므로 덮어쓰지 않는다

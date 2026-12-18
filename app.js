@@ -62,8 +62,9 @@ function normalize(x, i) {
   const cm = Array.isArray(x.cm)
     ? x.cm.map(c => typeof c === "string" ? { t: c, d: "" } : { t: String(c?.t || ""), d: String(c?.d || "") }).filter(c => c.t)
     : [];
+  const img = Array.isArray(x.img) ? x.img.map(String).filter(Boolean) : [];
   return {
-    i, n, d, rg, o, p, rt, b, f, m, cm,
+    i, n, d, rg, o, p, rt, b, f, m, cm, img,
     ac: numVal(x.ac),
     sw: numVal(x.sw),
     bd: numVal(x.bd),
@@ -143,8 +144,12 @@ function cardHTML(x) {
 }
 
 function rowHTML(x) {
+  const thumb = x.img.length
+    ? `<button type="button" class="thumb-btn" data-zoom="${esc(x.img[0])}" data-alt="${esc(x.n)}" aria-label="${esc(x.n)} 사진 크게 보기"><img src="${esc(x.img[0])}" alt="${esc(x.n)}" loading="lazy">${x.img.length > 1 ? `<span class="thumb-more">+${x.img.length - 1}</span>` : ""}</button>`
+    : '<span class="thumb-empty">-</span>';
   return `
     <tr class="${x.fav ? "fav" : ""}" data-i="${x.i}" tabindex="0" aria-label="${esc(x.n)} 상세 보기">
+      <td class="td-img">${thumb}</td>
       <td class="td-name">${x.fav ? "★ " : ""}${esc(x.n)}</td>
       <td class="td-num">${esc(x.d || "-")}</td>
       <td>${esc(x.rg || "-")}</td>
@@ -204,7 +209,7 @@ function render() {
   } else {
     $("tbody").innerHTML = list.length
       ? list.map(rowHTML).join("")
-      : '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:28px">조건에 맞는 커피 기록이 없습니다.</td></tr>';
+      : '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:28px">조건에 맞는 커피 기록이 없습니다.</td></tr>';
   }
 }
 
@@ -245,6 +250,15 @@ function openModal(i) {
   $("mTags").innerHTML = x.f.length ? x.f.map(t => tagBtn(t)).join("") : '<span class="date">향미 미입력</span>';
   $("mMemo").textContent = x.m || "작성된 메모가 없습니다.";
 
+  const hasPhotos = x.img.length > 0;
+  $("mPhotosWrap").classList.toggle("hidden", !hasPhotos);
+  if (hasPhotos) {
+    $("mPhotosTitle").textContent = `사진 (${x.img.length})`;
+    $("mPhotos").innerHTML = x.img.map((src, idx) =>
+      `<button type="button" class="photo-btn" data-zoom="${esc(src)}" data-alt="${esc(x.n)} 사진 ${idx + 1}" aria-label="${esc(x.n)} 사진 ${idx + 1} 크게 보기"><img src="${esc(src)}" alt="${esc(x.n)} 사진 ${idx + 1}" loading="lazy"></button>`
+    ).join("");
+  }
+
   const hasComments = x.cm.length > 0;
   $("mCommentsWrap").classList.toggle("hidden", !hasComments);
   if (hasComments) {
@@ -268,8 +282,24 @@ function closeModal() {
   if (state.lastFocus && document.contains(state.lastFocus)) state.lastFocus.focus();
 }
 
+function openLightbox(src, alt) {
+  $("lbImg").src = src;
+  $("lbImg").alt = alt || "커피 사진";
+  $("lightbox").classList.remove("hidden");
+  document.body.classList.add("modal-open");
+  $("lbClose").focus();
+}
+function closeLightbox() {
+  if ($("lightbox").classList.contains("hidden")) return;
+  $("lightbox").classList.add("hidden");
+  $("lbImg").removeAttribute("src");
+  if ($("modal").classList.contains("hidden")) document.body.classList.remove("modal-open");
+}
+
 /* ⑤ 이벤트 연결 ------------------------------------------------------- */
 function onListClick(e) {
+  const zoomEl = e.target.closest("[data-zoom]");
+  if (zoomEl) { openLightbox(zoomEl.dataset.zoom, zoomEl.dataset.alt); return; }
   const tagEl = e.target.closest("[data-tag]");
   if (tagEl) { toggleTag(tagEl.dataset.tag); return; }
   const item = e.target.closest("[data-i]");
@@ -292,9 +322,20 @@ $("mTags").addEventListener("click", e => {
   closeModal();
   toggleTag(tagEl.dataset.tag);
 });
+$("mPhotos").addEventListener("click", e => {
+  const zoomEl = e.target.closest("[data-zoom]");
+  if (zoomEl) openLightbox(zoomEl.dataset.zoom, zoomEl.dataset.alt);
+});
+$("lbClose").onclick = closeLightbox;
+$("lightbox").onclick = e => { if (e.target.id === "lightbox") closeLightbox(); };
+
 $("mClose").onclick = $("mCloseTop").onclick = closeModal;
 $("modal").onclick = e => { if (e.target.id === "modal") closeModal(); };
 document.addEventListener("keydown", e => {
+  if (!$("lightbox").classList.contains("hidden")) {
+    if (e.key === "Escape") closeLightbox();
+    return;
+  }
   if ($("modal").classList.contains("hidden")) return;
   if (e.key === "Escape") closeModal();
   // 상세 창이 열려 있을 때는 Tab 이동이 창 밖으로 나가지 않게
