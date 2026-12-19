@@ -406,19 +406,6 @@
     },
     {
       "parameters": {
-        "jsCode": "// 이전 HTTP 노드에서 사라진 사진 바이너리를 다시 연결\nconst uploadInfo = $input.first().json;\nconst photoBinary = $('승인 후 사진 다운로드').first().binary;\nreturn [{\n  json: uploadInfo,\n  binary: photoBinary,\n}];"
-      },
-      "id": "node-reattach-binary",
-      "name": "업로드용 바이너리 연결",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        790,
-        40
-      ]
-    },
-    {
-      "parameters": {
         "method": "POST",
         "url": "https://api.notion.com/v1/file_uploads",
         "authentication": "predefinedCredentialType",
@@ -451,19 +438,6 @@
           "name": "Notion API Token (coffee-sync)"
         }
       }
-    },
-    {
-      "parameters": {
-        "jsCode": "// 이전 HTTP 노드에서 사라진 사진 바이너리를 다시 연결\nconst uploadInfo = $input.first().json;\nconst photoBinary = $('승인 후 사진 다운로드').first().binary;\nreturn [{\n  json: uploadInfo,\n  binary: photoBinary,\n}];"
-      },
-      "id": "node-reattach-binary",
-      "name": "업로드용 바이너리 연결",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        790,
-        40
-      ]
     },
     {
       "parameters": {
@@ -523,19 +497,6 @@
     },
     {
       "parameters": {
-        "jsCode": "// 이전 HTTP 노드에서 사라진 사진 바이너리를 다시 연결\nconst uploadInfo = $input.first().json;\nconst photoBinary = $('승인 후 사진 다운로드').first().binary;\nreturn [{\n  json: uploadInfo,\n  binary: photoBinary,\n}];"
-      },
-      "id": "node-reattach-binary",
-      "name": "업로드용 바이너리 연결",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        790,
-        40
-      ]
-    },
-    {
-      "parameters": {
         "method": "POST",
         "url": "https://api.notion.com/v1/pages",
         "authentication": "predefinedCredentialType",
@@ -568,19 +529,6 @@
           "name": "Notion API Token (coffee-sync)"
         }
       }
-    },
-    {
-      "parameters": {
-        "jsCode": "// 이전 HTTP 노드에서 사라진 사진 바이너리를 다시 연결\nconst uploadInfo = $input.first().json;\nconst photoBinary = $('승인 후 사진 다운로드').first().binary;\nreturn [{\n  json: uploadInfo,\n  binary: photoBinary,\n}];"
-      },
-      "id": "node-reattach-binary",
-      "name": "업로드용 바이너리 연결",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        790,
-        40
-      ]
     },
     {
       "parameters": {
