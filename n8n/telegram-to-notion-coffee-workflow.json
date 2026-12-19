@@ -1,0 +1,908 @@
+{
+  "name": "Telegram to Notion Coffee Notes (Human-in-the-loop)",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "node-telegram-trigger",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -1120,
+        240
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot (Coffee)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 허용된 본인 chat_id만 통과시키는 보안 필터\nconst allowedRaw = ($env.ALLOWED_TELEGRAM_CHAT_ID || '').trim();\nif (!allowedRaw) {\n  throw new Error('환경변수 ALLOWED_TELEGRAM_CHAT_ID가 설정되지 않았습니다.');\n}\nconst allowedIds = allowedRaw.split(',').map((s) => s.trim()).filter(Boolean);\n\nconst out = [];\nfor (const item of $input.all()) {\n  const data = item.json || {};\n  if (data.callback_query) {\n    const cq = data.callback_query;\n    const chatId = String(cq.message?.chat?.id ?? cq.from?.id ?? '');\n    if (!allowedIds.includes(chatId)) continue;\n    out.push({\n      json: {\n        eventType: 'callback_query',\n        chatId,\n        callbackQueryId: cq.id,\n        callbackData: cq.data || '',\n        messageId: cq.message?.message_id ?? null,\n      },\n    });\n  } else if (data.message) {\n    const msg = data.message;\n    const chatId = String(msg.chat?.id ?? '');\n    if (!allowedIds.includes(chatId)) continue;\n    const text = (msg.text || msg.caption || '').trim();\n    const photos = Array.isArray(msg.photo) ? msg.photo : [];\n    // 텔레그램 photo 배열의 마지막 요소가 최대 해상도(이미 1MB 이하 JPEG)\n    const bestPhoto = photos.length > 0 ? photos[photos.length - 1] : null;\n    if (!text && !bestPhoto) continue;\n    out.push({\n      json: {\n        eventType: 'message',\n        chatId,\n        messageId: msg.message_id,\n        messageText: text,\n        photoFileId: bestPhoto ? bestPhoto.file_id : null,\n      },\n    });\n  }\n}\nreturn out;"
+      },
+      "id": "node-security-filter",
+      "name": "보안 필터 (허용된 chat_id 확인)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -900,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-is-callback",
+              "leftValue": "={{ $json.eventType }}",
+              "rightValue": "callback_query",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-route-event",
+      "name": "버튼 응답 여부 분기",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -680,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.notion.com/v1/databases/438357285452806aa3fedeb3841e127d",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "notionApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-fetch-notion-schema",
+      "name": "기존 노션 태그 조회",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -440,
+        400
+      ],
+      "credentials": {
+        "notionApi": {
+          "id": "REPLACE_WITH_NOTION_CREDENTIAL_ID",
+          "name": "Notion API Token (coffee-sync)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-has-photo",
+              "leftValue": "={{ Boolean($('보안 필터 (허용된 chat_id 확인)').item.json.photoFileId) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-has-photo",
+      "name": "사진 포함 여부 확인",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -220,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $('보안 필터 (허용된 chat_id 확인)').item.json.photoFileId }}",
+        "additionalFields": {}
+      },
+      "id": "node-telegram-get-photo",
+      "name": "텔레그램 사진 다운로드",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot (Coffee)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 노션 DB 기존 태그 목록 + KST 오늘 날짜 + 사진/텍스트를 묶어 Gemini 요청 JSON 생성\nconst filterData = $('보안 필터 (허용된 chat_id 확인)').first().json;\nconst dbSchema = $('기존 노션 태그 조회').first().json;\nconst props = dbSchema.properties || {};\n\nconst getOptions = (propName) => {\n  const p = props[propName];\n  if (!p) return [];\n  if (p.type === 'select') return (p.select?.options || []).map((o) => o.name);\n  if (p.type === 'multi_select') return (p.multi_select?.options || []).map((o) => o.name);\n  return [];\n};\n\nconst existingTags = {\n  '로스터리': getOptions('로스터리'),\n  '원산지 1': getOptions('원산지 1'),\n  '원산지 2': getOptions('원산지 2'),\n  '원산지 3': getOptions('원산지 3'),\n  '원산지 4': getOptions('원산지 4'),\n  '가공방식': getOptions('가공방식'),\n  '배전도': getOptions('배전도'),\n  '추출 방식': getOptions('추출 방식'),\n  '향미 노트': getOptions('향미 노트'),\n};\n\n// KST 오늘 날짜 (YYYY-MM-DD)\nconst kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);\nconst todayKst = kstNow.toISOString().slice(0, 10);\n\nconst promptText = `당신은 커피 테스팅 노트 데이터 추출기입니다.\n아래 사용자 메모와 첨부된 커피 봉투/노트 사진에서 정보를 추출해 반드시 지정된 JSON 형식으로만 응답하세요.\n\n[규칙]\n1. 사진이나 메모에 없는 정보는 절대 추측하지 말고 null(배열은 [])로 두세요.\n2. 시음일(YYYY-MM-DD)이 명시되지 않았으면 오늘 날짜(\"${todayKst}\")를 사용하세요.\n3. 기존 노션 태그 목록에 동일하거나 유사한 표기가 있으면 반드시 기존 표기를 우선 사용하세요.\n4. \"원산지 1\"은 \"싱글오리진\" 또는 \"블렌딩\" 중 하나만 선택하세요.\n5. \"비율 2\", \"비율 3\", \"비율 4\"는 반드시 0~1 사이 소수로 정규화하세요 (예: 40% -> 0.4).\n6. \"원두명\"은 필수이며, 사진/텍스트에 없으면 로스터리나 특징을 조합해 짧은 제목을 만드세요.\n7. \"산미\", \"단맛\", \"바디감\", \"총점\"은 숫자만 넣으세요.\n\n[기존 노션 태그 목록]\n${JSON.stringify(existingTags, null, 2)}\n\n[사용자 입력 텍스트]\n${filterData.messageText || '(텍스트 없음)'}\n\n[출력 JSON 스키마]\n{\n  \"원두명\": \"string (필수)\",\n  \"시음일\": \"YYYY-MM-DD\",\n  \"로스터리\": \"string | null\",\n  \"원산지 1\": \"싱글오리진 | 블렌딩 | null\",\n  \"원산지 2\": \"string | null\",\n  \"원산지 3\": \"string | null\",\n  \"원산지 4\": \"string | null\",\n  \"비율 2\": \"number (0~1) | null\",\n  \"비율 3\": \"number (0~1) | null\",\n  \"비율 4\": \"number (0~1) | null\",\n  \"가공방식\": \"string | null\",\n  \"배전도\": \"string | null\",\n  \"추출 방식\": \"string | null\",\n  \"향미 노트\": [\"string\"],\n  \"산미\": \"number | null\",\n  \"단맛\": \"number | null\",\n  \"바디감\": \"number | null\",\n  \"총점\": \"number | null\",\n  \"메모\": \"string | null\",\n  \"인생커피\": \"boolean\"\n}`;\n\nconst parts = [{ text: promptText }];\n\n// 사진 바이너리가 있으면 base64로 첨부\nconst inputItem = $input.first();\nif (inputItem.binary && inputItem.binary.data) {\n  const b64 = inputItem.binary.data.data;\n  const mime = inputItem.binary.data.mimeType || 'image/jpeg';\n  parts.push({\n    inlineData: {\n      mimeType: mime,\n      data: b64,\n    },\n  });\n}\n\nreturn [{\n  json: {\n    chatId: filterData.chatId,\n    photoFileId: filterData.photoFileId,\n    geminiPayload: {\n      contents: [{ role: 'user', parts }],\n      generationConfig: {\n        responseMimeType: 'application/json',\n        temperature: 0.1,\n      },\n    },\n  },\n}];"
+      },
+      "id": "node-prepare-gemini",
+      "name": "Gemini 프롬프트 준비",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 이전 HTTP 노드에서 사라진 사진 바이너리를 다시 연결\nconst uploadInfo = $input.first().json;\nconst photoBinary = $('승인 후 사진 다운로드').first().binary;\nreturn [{\n  json: uploadInfo,\n  binary: photoBinary,\n}];"
+      },
+      "id": "node-reattach-binary",
+      "name": "업로드용 바이너리 연결",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        790,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.geminiPayload }}",
+        "options": {}
+      },
+      "id": "node-call-gemini",
+      "name": "Gemini AI JSON 추출",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_GEMINI_CREDENTIAL_ID",
+          "name": "Gemini API Key (x-goog-api-key)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gemini 응답 JSON 파싱 후 staticData 대기열에 저장하고 텔레그램 확인 메시지 생성\nconst rawText = $input.first().json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';\nlet parsed;\ntry {\n  parsed = JSON.parse(rawText);\n} catch (e) {\n  const cleaned = rawText.replace(/^```json\\s*/i, '').replace(/```$/i, '').trim();\n  parsed = JSON.parse(cleaned);\n}\n\nconst prep = $('Gemini 프롬프트 준비').first().json;\nconst kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);\nconst todayKst = kstNow.toISOString().slice(0, 10);\n\n// 기본값 및 비율 정규화 보정\nif (!parsed['원두명']) parsed['원두명'] = '이름 미상 원두';\nif (!parsed['시음일']) parsed['시음일'] = todayKst;\nif (!Array.isArray(parsed['향미 노트'])) parsed['향미 노트'] = [];\nparsed['인생커피'] = Boolean(parsed['인생커피']);\n\nfor (const k of ['비율 2', '비율 3', '비율 4']) {\n  if (typeof parsed[k] === 'number' && parsed[k] > 1) {\n    parsed[k] = Math.round((parsed[k] / 100) * 1000) / 1000;\n  }\n}\n\n// n8n 워크플로우 전역 상태에 임시 보관 (callback_data 64바이트 제한 우회)\nconst staticData = $getWorkflowStaticData('global');\nif (!staticData.pending) staticData.pending = {};\n\n// 24시간 지난 오래된 대기 데이터 정리\nconst nowMs = Date.now();\nfor (const [k, v] of Object.entries(staticData.pending)) {\n  if (!v?.createdAt || nowMs - v.createdAt > 24 * 60 * 60 * 1000) {\n    delete staticData.pending[k];\n  }\n}\n\nconst reqId = nowMs.toString(36) + Math.random().toString(36).slice(2, 5);\nstaticData.pending[reqId] = {\n  createdAt: nowMs,\n  chatId: prep.chatId,\n  photoFileId: prep.photoFileId,\n  parsed,\n};\n\nconst origins = [parsed['원산지 2'], parsed['원산지 3'], parsed['원산지 4']].filter(Boolean).join(' · ');\nconst originText = parsed['원산지 1']\n  ? (origins ? `${parsed['원산지 1']} (${origins})` : parsed['원산지 1'])\n  : (origins || '-');\n\nconst lines = [\n  '☕ *추출된 커피 테스팅 노트 확인*',\n  '',\n  `• *원두명*: ${parsed['원두명']}`,\n  `• *시음일*: ${parsed['시음일']}`,\n  `• *로스터리*: ${parsed['로스터리'] || '-'}`,\n  `• *원산지*: ${originText}`,\n  `• *가공/배전*: ${parsed['가공방식'] || '-'} / ${parsed['배전도'] || '-'}`,\n  `• *추출 방식*: ${parsed['추출 방식'] || '-'}`,\n  `• *향미 노트*: ${parsed['향미 노트'].length ? parsed['향미 노트'].join(', ') : '-'}`,\n  `• *점수*: 총점 ${parsed['총점'] ?? '-'} (산미 ${parsed['산미'] ?? '-'} / 단맛 ${parsed['단맛'] ?? '-'} / 바디 ${parsed['바디감'] ?? '-'})`,\n  `• *인생커피*: ${parsed['인생커피'] ? '⭐ 예' : '아니오'}`,\n  `• *사진*: ${prep.photoFileId ? '첨부됨 (1장)' : '없음'}`,\n  `• *메모*: ${parsed['메모'] || '-'}`,\n];\n\nreturn [{\n  json: {\n    reqId,\n    chatId: prep.chatId,\n    previewText: lines.join('\\n'),\n  },\n}];"
+      },
+      "id": "node-save-pending",
+      "name": "대기열 저장 및 요약 생성",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.previewText }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ 노션에 등록",
+                    "additionalFields": {
+                      "callback_data": "=approve:{{ $json.reqId }}"
+                    }
+                  },
+                  {
+                    "text": "❌ 취소",
+                    "additionalFields": {
+                      "callback_data": "=cancel:{{ $json.reqId }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "node-send-confirm-buttons",
+      "name": "등록 전 확인 버튼 전송",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        900,
+        400
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot (Coffee)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $json.callbackQueryId }}",
+        "additionalFields": {}
+      },
+      "id": "node-answer-callback",
+      "name": "콜백 로딩 해제",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -440,
+        60
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot (Coffee)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// callback_data 파싱 및 staticData 대기열에서 데이터 꺼내기\nconst filterData = $('보안 필터 (허용된 chat_id 확인)').first().json;\nconst cbData = String(filterData.callbackData || '');\nconst [actionRaw, reqId] = cbData.split(':');\n\nconst staticData = $getWorkflowStaticData('global');\nconst pendingMap = staticData.pending || {};\nconst entry = reqId ? pendingMap[reqId] : null;\n\nif (reqId && pendingMap[reqId]) {\n  delete pendingMap[reqId];\n}\n\nif (!entry) {\n  return [{\n    json: {\n      status: 'expired',\n      chatId: filterData.chatId,\n    },\n  }];\n}\n\nif (actionRaw === 'cancel') {\n  return [{\n    json: {\n      status: 'cancelled',\n      chatId: entry.chatId,\n      beanName: entry.parsed?.['원두명'] || '',\n    },\n  }];\n}\n\nreturn [{\n  json: {\n    status: 'approved',\n    chatId: entry.chatId,\n    photoFileId: entry.photoFileId,\n    parsed: entry.parsed,\n  },\n}];"
+      },
+      "id": "node-resolve-callback",
+      "name": "승인 데이터 조회",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -220,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-is-approved",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "approved",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-if-approved",
+      "name": "승인 여부 분기",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        0,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.status === 'cancelled' ? '❌ 노션 등록이 취소되었습니다.' : '⚠️ 만료되었거나 이미 처리된 요청입니다. 사진과 메모를 다시 보내주세요.' }}",
+        "additionalFields": {}
+      },
+      "id": "node-send-cancel-msg",
+      "name": "취소/만료 안내 전송",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        -80
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot (Coffee)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-approved-has-photo",
+              "leftValue": "={{ Boolean($json.photoFileId) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-approved-has-photo",
+      "name": "승인 후 사진 첨부 확인",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        240,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $json.photoFileId }}",
+        "additionalFields": {}
+      },
+      "id": "node-approved-get-photo",
+      "name": "승인 후 사진 다운로드",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        460,
+        40
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot (Coffee)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 이전 HTTP 노드에서 사라진 사진 바이너리를 다시 연결\nconst uploadInfo = $input.first().json;\nconst photoBinary = $('승인 후 사진 다운로드').first().binary;\nreturn [{\n  json: uploadInfo,\n  binary: photoBinary,\n}];"
+      },
+      "id": "node-reattach-binary",
+      "name": "업로드용 바이너리 연결",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        790,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.notion.com/v1/file_uploads",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "notionApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"mode\": \"single_part\",\n  \"filename\": \"coffee_note.jpg\",\n  \"content_type\": \"image/jpeg\"\n}",
+        "options": {}
+      },
+      "id": "node-notion-create-upload",
+      "name": "Notion 파일 업로드 생성",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        40
+      ],
+      "credentials": {
+        "notionApi": {
+          "id": "REPLACE_WITH_NOTION_CREDENTIAL_ID",
+          "name": "Notion API Token (coffee-sync)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 이전 HTTP 노드에서 사라진 사진 바이너리를 다시 연결\nconst uploadInfo = $input.first().json;\nconst photoBinary = $('승인 후 사진 다운로드').first().binary;\nreturn [{\n  json: uploadInfo,\n  binary: photoBinary,\n}];"
+      },
+      "id": "node-reattach-binary",
+      "name": "업로드용 바이너리 연결",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        790,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.notion.com/v1/file_uploads/{{ $json.id }}/send",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "notionApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-notion-send-upload",
+      "name": "Notion 파일 바이너리 전송",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        40
+      ],
+      "credentials": {
+        "notionApi": {
+          "id": "REPLACE_WITH_NOTION_CREDENTIAL_ID",
+          "name": "Notion API Token (coffee-sync)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 승인된 커피 노트 데이터와 업로드된 file_upload ID를 합쳐 Notion 페이지 생성 Payload 구성\nconst approved = $('승인 데이터 조회').first().json;\nconst parsed = approved.parsed || {};\nconst uploadItem = $input.first().json;\nconst fileUploadId = uploadItem?.id || null;\n\nconst props = {\n  '원두명': {\n    title: [{ text: { content: String(parsed['원두명'] || '이름 미상 원두') } }],\n  },\n};\n\nif (parsed['시음일']) {\n  props['시음일'] = { date: { start: String(parsed['시음일']).slice(0, 10) } };\n}\n\nfor (const selKey of ['로스터리', '원산지 1', '원산지 2', '원산지 3', '원산지 4', '가공방식', '배전도', '추출 방식']) {\n  if (parsed[selKey]) {\n    props[selKey] = { select: { name: String(parsed[selKey]).trim() } };\n  }\n}\n\nfor (const numKey of ['비율 2', '비율 3', '비율 4', '산미', '단맛', '바디감', '총점']) {\n  if (typeof parsed[numKey] === 'number' && !Number.isNaN(parsed[numKey])) {\n    props[numKey] = { number: parsed[numKey] };\n  }\n}\n\nif (Array.isArray(parsed['향미 노트']) && parsed['향미 노트'].length > 0) {\n  props['향미 노트'] = {\n    multi_select: parsed['향미 노트']\n      .map((s) => String(s).trim())\n      .filter(Boolean)\n      .map((name) => ({ name })),\n  };\n}\n\nif (parsed['메모']) {\n  props['메모'] = {\n    rich_text: [{ text: { content: String(parsed['메모']) } }],\n  };\n}\n\nprops['인생커피'] = { checkbox: Boolean(parsed['인생커피']) };\n\nif (fileUploadId) {\n  props['사진'] = {\n    files: [\n      {\n        name: 'coffee_note.jpg',\n        type: 'file_upload',\n        file_upload: { id: fileUploadId },\n      },\n    ],\n  };\n}\n\nreturn [{\n  json: {\n    chatId: approved.chatId,\n    beanName: parsed['원두명'],\n    notionPayload: {\n      parent: { database_id: '438357285452806aa3fedeb3841e127d' },\n      properties: props,\n    },\n  },\n}];"
+      },
+      "id": "node-build-notion-page",
+      "name": "Notion 페이지 Payload 구성",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 이전 HTTP 노드에서 사라진 사진 바이너리를 다시 연결\nconst uploadInfo = $input.first().json;\nconst photoBinary = $('승인 후 사진 다운로드').first().binary;\nreturn [{\n  json: uploadInfo,\n  binary: photoBinary,\n}];"
+      },
+      "id": "node-reattach-binary",
+      "name": "업로드용 바이너리 연결",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        790,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.notion.com/v1/pages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "notionApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.notionPayload }}",
+        "options": {}
+      },
+      "id": "node-notion-create-page",
+      "name": "Notion 페이지 생성",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        120
+      ],
+      "credentials": {
+        "notionApi": {
+          "id": "REPLACE_WITH_NOTION_CREDENTIAL_ID",
+          "name": "Notion API Token (coffee-sync)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 이전 HTTP 노드에서 사라진 사진 바이너리를 다시 연결\nconst uploadInfo = $input.first().json;\nconst photoBinary = $('승인 후 사진 다운로드').first().binary;\nreturn [{\n  json: uploadInfo,\n  binary: photoBinary,\n}];"
+      },
+      "id": "node-reattach-binary",
+      "name": "업로드용 바이너리 연결",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        790,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/zunh999-ai/coffee-tasting-notes/actions/workflows/sync-notion.yml/dispatches",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"ref\": \"main\"}",
+        "options": {}
+      },
+      "id": "node-trigger-github-sync",
+      "name": "GitHub Actions 즉시 동기화",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        120
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_GITHUB_CREDENTIAL_ID",
+          "name": "GitHub PAT (coffee-tasting-notes)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Notion 페이지 Payload 구성').item.json.chatId }}",
+        "text": "=✅ *노션 등록 완료!*\n\n• *원두명*: {{ $('Notion 페이지 Payload 구성').item.json.beanName }}\n• *노션 페이지*: {{ $('Notion 페이지 생성').item.json.url }}\n• *웹페이지*: https://zunh999-ai.github.io/coffee-tasting-notes/\n• *웹 동기화*: {{ $json.error ? '⚠️ 즉시 동기화 요청 실패 (30분 주기 자동 동기화로 반영됩니다)' : '🚀 즉시 동기화 시작됨 (약 1~2분 후 웹 반영)' }}",
+        "additionalFields": {
+          "parse_mode": "Markdown",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "node-send-complete-msg",
+      "name": "등록 완료 텔레그램 회신",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1780,
+        120
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot (Coffee)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "보안 필터 (허용된 chat_id 확인)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "보안 필터 (허용된 chat_id 확인)": {
+      "main": [
+        [
+          {
+            "node": "버튼 응답 여부 분기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "버튼 응답 여부 분기": {
+      "main": [
+        [
+          {
+            "node": "콜백 로딩 해제",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "기존 노션 태그 조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "기존 노션 태그 조회": {
+      "main": [
+        [
+          {
+            "node": "사진 포함 여부 확인",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "사진 포함 여부 확인": {
+      "main": [
+        [
+          {
+            "node": "텔레그램 사진 다운로드",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini 프롬프트 준비",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "텔레그램 사진 다운로드": {
+      "main": [
+        [
+          {
+            "node": "Gemini 프롬프트 준비",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini 프롬프트 준비": {
+      "main": [
+        [
+          {
+            "node": "Gemini AI JSON 추출",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini AI JSON 추출": {
+      "main": [
+        [
+          {
+            "node": "대기열 저장 및 요약 생성",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "대기열 저장 및 요약 생성": {
+      "main": [
+        [
+          {
+            "node": "등록 전 확인 버튼 전송",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "콜백 로딩 해제": {
+      "main": [
+        [
+          {
+            "node": "승인 데이터 조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 데이터 조회": {
+      "main": [
+        [
+          {
+            "node": "승인 여부 분기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 여부 분기": {
+      "main": [
+        [
+          {
+            "node": "승인 후 사진 첨부 확인",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "취소/만료 안내 전송",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 후 사진 첨부 확인": {
+      "main": [
+        [
+          {
+            "node": "승인 후 사진 다운로드",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notion 페이지 Payload 구성",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 후 사진 다운로드": {
+      "main": [
+        [
+          {
+            "node": "Notion 파일 업로드 생성",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion 파일 업로드 생성": {
+      "main": [
+        [
+          {
+            "node": "업로드용 바이너리 연결",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "업로드용 바이너리 연결": {
+      "main": [
+        [
+          {
+            "node": "Notion 파일 바이너리 전송",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion 파일 바이너리 전송": {
+      "main": [
+        [
+          {
+            "node": "Notion 페이지 Payload 구성",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion 페이지 Payload 구성": {
+      "main": [
+        [
+          {
+            "node": "Notion 페이지 생성",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion 페이지 생성": {
+      "main": [
+        [
+          {
+            "node": "GitHub Actions 즉시 동기화",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitHub Actions 즉시 동기화": {
+      "main": [
+        [
+          {
+            "node": "등록 완료 텔레그램 회신",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "versionId": "1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

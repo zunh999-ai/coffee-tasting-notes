@@ -233,6 +233,35 @@ class TestSyncNotion(unittest.TestCase):
             s.fetch_comments = orig_comments
             s.fetch_block_images = orig_blocks
 
+    def test_collect_origin_from_split_columns(self):
+        # 1) 싱글오리진 + 원산지 2 → 국가명만 깔끔하게 표시
+        single_row = make_row(name="싱글 테스트")
+        del single_row["properties"]["원산지"]
+        single_row["properties"]["원산지 1"] = {"type": "select", "select": {"name": "싱글오리진"}}
+        single_row["properties"]["원산지 2"] = {"type": "select", "select": {"name": "에티오피아"}}
+        self.assertEqual(s.to_item(single_row)["o"], "에티오피아")
+
+        # 2) 블렌딩 + 원산지 2~4 → "블렌딩 (국가1·국가2·국가3)"
+        blend_row = make_row(name="블렌딩 테스트")
+        del blend_row["properties"]["원산지"]
+        blend_row["properties"]["원산지 1"] = {"type": "select", "select": {"name": "블렌딩"}}
+        blend_row["properties"]["원산지 2"] = {"type": "select", "select": {"name": "코스타리카"}}
+        blend_row["properties"]["원산지 3"] = {"type": "select", "select": {"name": "에티오피아"}}
+        blend_row["properties"]["원산지 4"] = {"type": "select", "select": {"name": "니카라과"}}
+        self.assertEqual(s.to_item(blend_row)["o"], "블렌딩 (코스타리카·에티오피아·니카라과)")
+
+        # 3) 원산지 2~4 없이 원산지 1만 있는 경우
+        only_kind_row = make_row(name="구분만")
+        del only_kind_row["properties"]["원산지"]
+        only_kind_row["properties"]["원산지 1"] = {"type": "select", "select": {"name": "블렌딩"}}
+        self.assertEqual(s.to_item(only_kind_row)["o"], "블렌딩")
+
+        # 4) 원산지 1 없이 원산지 2만 있는 경우
+        only_country_row = make_row(name="국가만")
+        del only_country_row["properties"]["원산지"]
+        only_country_row["properties"]["원산지 2"] = {"type": "select", "select": {"name": "케냐"}}
+        self.assertEqual(s.to_item(only_country_row)["o"], "케냐")
+
 
 if __name__ == "__main__":
     unittest.main()

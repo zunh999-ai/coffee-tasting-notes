@@ -31,7 +31,7 @@ ROASTER_ALIASES = {
 # 이 이름의 속성이 Notion 에 꼭 있어야 한다 (없으면 동기화를 멈춤)
 REQUIRED_PROPS = ["원두명"]
 # 없어도 동작은 하지만, 이름이 바뀌었을 수 있으니 경고를 출력한다
-OPTIONAL_PROPS = ["시음일", "로스터리", "원산지", "가공방식", "배전도", "추출 방식",
+OPTIONAL_PROPS = ["시음일", "로스터리", "원산지 1", "원산지 2", "가공방식", "배전도", "추출 방식",
                   "향미 노트", "산미", "단맛", "바디감", "총점", "메모", "인생커피"]
 
 TOKEN = os.environ.get("NOTION_TOKEN", "").strip()
@@ -498,6 +498,39 @@ def collect_blend(pr):
     return blend, blend_text
 
 
+def collect_origin(pr):
+    """'원산지'가 비어 있으면 '원산지 1'(싱글오리진/블렌딩)과 '원산지 2~4'(국가명)를 조합한다."""
+    legacy = prop_text(pr.get("원산지"))
+    if legacy:
+        return legacy
+
+    kind = prop_text(pr.get("원산지 1"))
+    countries = []
+    for idx in (2, 3, 4):
+        c = ""
+        for cand in (f"원산지 {idx}", f"원산지{idx}"):
+            if cand in pr:
+                c = prop_text(pr[cand])
+                if c:
+                    break
+        if c and c not in countries:
+            countries.append(c)
+
+    if kind == "싱글오리진":
+        if countries:
+            return countries[0] if len(countries) == 1 else "·".join(countries)
+        return kind
+    if kind == "블렌딩":
+        if countries:
+            return f"블렌딩 ({'·'.join(countries)})"
+        return kind
+
+    if countries:
+        joined = "·".join(countries)
+        return f"{kind} ({joined})" if kind else joined
+    return kind
+
+
 def to_item(row, comments=None, images=None):
     pr = row.get("properties", {})
     blend, blend_text = collect_blend(pr)
@@ -505,7 +538,7 @@ def to_item(row, comments=None, images=None):
         "n": prop_text(pr.get("원두명")),
         "d": prop_text(pr.get("시음일")),
         "r": norm_roaster(prop_text(pr.get("로스터리"))),
-        "o": prop_text(pr.get("원산지")),
+        "o": collect_origin(pr),
         "p": prop_text(pr.get("가공방식")),
         "rt": prop_text(pr.get("배전도")),
         "b": prop_text(pr.get("추출 방식")),

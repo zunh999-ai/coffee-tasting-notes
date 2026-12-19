@@ -1,0 +1,45 @@
+name: Compress Notion Photos
+
+on:
+  schedule:
+    # 매일 UTC 18:00 (한국시간 새벽 03:00) 실행
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "미리보기 모드 (true: 실제 노션 수정 안 함, false: 압축 및 교체 실행)"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+# 기존 Sync Notion Coffee Notes 워크플로우와 동시에 실행되지 않도록 동일한 그룹 사용
+concurrency:
+  group: sync-notion
+  cancel-in-progress: false
+
+jobs:
+  compress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install required packages
+        run: python3 -m pip install --quiet pillow pillow-heif requests
+      - name: Compress Notion photos (dry-run)
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          NOTION_DATABASE_ID: ${{ secrets.NOTION_DATABASE_ID }}
+        run: python3 compress_notion_photos.py --dry-run --max-mb 1.0 --max-px 1600 --no-backup
+      - name: Compress and replace Notion photos
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          NOTION_DATABASE_ID: ${{ secrets.NOTION_DATABASE_ID }}
+        run: python3 compress_notion_photos.py --max-mb 1.0 --max-px 1600 --no-backup
